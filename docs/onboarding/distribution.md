@@ -54,21 +54,13 @@ Pushing a tag builds the VSIX and the `weaver` command-line tool in CI and attac
 
 The same workflow runs the checks and tests first, so a broken build never reaches a release.
 
-## VS Code Marketplace (planned)
+## VS Code Marketplace (pending publisher setup)
 
-Needs, in order:
+The first publication is a pre-release. Create or access the `ebrain-lab` publisher in the [Marketplace management page](https://marketplace.visualstudio.com/manage), then configure Trusted Publishing for owner `ebrAIn-Lab-3B`, repository `Weaver`, workflow `marketplace.yml`, with no environment. See [Microsoft's publishing guide](https://code.visualstudio.com/api/working-with-extensions/publishing-extension#publish-with-github-actions-and-trusted-publishing). This workflow uses GitHub OIDC and needs no stored PAT.
 
-1. The LICENSE file (done, MIT); the VSIX already includes it.
-2. A Marketplace publisher whose ID matches the `ebrain-lab` part of `ebrain-lab.weaver`, and a personal access token for it.
-3. A version bump in `apps/vscode-extension/package.json` for every release. A registry refuses a version it has already seen.
+After this workflow and the desired extension changes are merged, prepare and test a new release as above. The selected tag must contain the workflow and match the extension version. Run **Publish Marketplace pre-release** in GitHub Actions against that tag. It checks and builds the extension, packages a pre-release VSIX, and publishes it as `ebrain-lab.weaver`. Search for it in VS Code, opt into pre-releases, and install it to verify the listing. Record the workflow and installation evidence on TASK-022; do not claim completion from a successful build alone.
 
-Then publish with `@vscode/vsce` (already a dev dependency):
-
-```bash
-npx vsce publish --packagePath dist/weaver-<version>.vsix
-```
-
-Keep the token in a CI secret, never in the repository.
+Marketplace versions use numeric `major.minor.patch` values, and a version used for a pre-release cannot also be used for a stable release. Pick a new version for each publication. Marketplace pre-release status is independent of the GitHub Release's pre-release flag. The existing tagged GitHub release VSIX is packaged separately and is not the Marketplace pre-release VSIX. Open VSX remains a separate follow-up.
 
 ## Open VSX (planned)
 

@@ -19,3 +19,5 @@ Create the publisher account and token, then publish to the Marketplace and/or O
 ## Deferred
 
 Deferred by the maintainer on 2026-10-30. When picked up, start with the VS Code Marketplace (publisher `palab`, matching the extension ID `palab.weaver`); Open VSX follows. Publish a pre-release first, and put tokens in repository secrets only.
+
+The publisher and extension ID were subsequently changed to `ebrain-lab` and `ebrain-lab.weaver` by [DEC-021](../decisions/DEC-021-ebrain-lab-names-and-first-official-release.md). Marketplace publishing remains pending until the publisher is configured and a pre-release is published and installed. The prepared GitHub Actions workflow uses trusted publishing without a token.

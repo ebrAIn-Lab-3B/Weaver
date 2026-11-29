@@ -30,7 +30,7 @@ const output = path.join(root, 'dist', `weaver-${manifest.version}.vsix`);
 const vsce = path.join(root, 'node_modules', '@vscode', 'vsce', 'vsce');
 const result = spawnSync(
   process.execPath,
-  [vsce, 'package', '--no-dependencies', '--out', output],
+  [vsce, 'package', '--no-dependencies', '--out', output, ...process.argv.slice(2)],
   { cwd: stage, stdio: 'inherit' },
 );
 if (result.status !== 0) process.exit(result.status ?? 1);

@@ -1,0 +1,32 @@
+name: Publish Marketplace pre-release
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Require a matching release tag
+        run: |
+          version=$(node -p "require('./apps/vscode-extension/package.json').version")
+          if [ "$GITHUB_REF_TYPE" != tag ] || [ "$GITHUB_REF_NAME" != "v$version" ]; then
+            echo "Select the v$version tag for this workflow." >&2
+            exit 1
+          fi
+      - run: npm ci
+      - run: npm run check
+      - run: npm test
+      - run: npm run build
+      - run: npm run package --workspace @ebrain-lab/weaver-vscode-extension -- --pre-release
+      - name: Publish the pre-release VSIX
+        run: npx vsce publish --oidc --packagePath "dist/weaver-${GITHUB_REF_NAME#v}.vsix"

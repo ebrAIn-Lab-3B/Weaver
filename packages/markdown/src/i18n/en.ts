@@ -544,6 +544,7 @@ export const en = {
   'cli.reconcile.closed-board-review': '{ref} is closed and Project {owner}/{project} shows {board}; Issue label {label} projects to {expected}. Review the Issue, verification evidence and Project automation before changing the status.',
   'cli.reconcile.choose-board': 'Set Project {owner}/{project} Status for {ref} from {before} to {status} to select {column}. The Issue state and labels remain unchanged.',
   'cli.reconcile.choose-board-reason': 'The selected Project Status is the configured authoritative state. Project automation can change the Issue.',
+  'cli.reconcile.label-unavailable': 'The configured label {label} in {repository} could not be confirmed as an existing active label. Check repository access and the label before trying again.',
   'cli.reconcile.choose-label': 'Add Issue label {label} to {ref} to choose {column}; Project Status remains {board} and the Issue remains open.',
   'cli.reconcile.choose-label-reason': 'The selected configured status matches the existing Project Status. Only the missing authoritative Issue label is added.',
   'cli.reconcile.status-option-not-found': 'Project {owner}/{project} has no Status option named {expected}. Review its options and the configured projection before changing the status.',

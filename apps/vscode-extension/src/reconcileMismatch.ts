@@ -37,7 +37,10 @@ export async function runStatusChoiceFlow(input: {
   const plan = await input.plan(selected);
   if (plan.error) { await input.error(plan.error.message); return; }
   const matches = (plan.actions ?? []).filter((action) => (action.kind === 'issue.label' || action.kind === 'board.status-choice') && action.finding && sameFinding(action.finding, input.finding));
-  if (matches.length !== 1) { await input.error(message('ui.reconcile.changed')); return; }
+  if (matches.length !== 1) {
+    const reports = (plan.report ?? []).filter((report) => sameFinding(report, input.finding));
+    await input.error(reports.map((report) => report.message).join(' ') || message('ui.reconcile.changed')); return;
+  }
   const action = matches[0];
   if (!await input.confirm(action)) return;
   await input.show(await input.execute(selected, action), action);

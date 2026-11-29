@@ -543,6 +543,7 @@ export const ko: Record<MessageKey, Message> = {
   'cli.reconcile.closed-board-review': '{ref} 이슈가 종료되어 있고 Project {owner}/{project}의 상태는 {board}이며 Issue 라벨 {label}의 대응 값은 {expected}입니다. 상태를 변경하기 전에 이슈와 검증 근거, Project 자동화를 확인해 주세요.',
   'cli.reconcile.choose-board': 'Project {owner}/{project}에서 {ref}의 Status를 {before}에서 {status}로 바꿔 {column} 상태를 선택합니다. Issue 상태와 라벨은 유지됩니다.',
   'cli.reconcile.choose-board-reason': '선택한 Project Status가 설정된 기준 상태입니다. Project 자동화가 Issue를 변경할 수도 있습니다.',
+  'cli.reconcile.label-unavailable': '{repository}의 설정된 라벨 {label}이 사용 가능한 기존 라벨인지 확인하지 못했습니다. 저장소 접근 권한과 라벨을 확인한 뒤 다시 시도해 주세요.',
   'cli.reconcile.choose-label': '{ref}에 Issue 라벨 {label}을 추가해 {column} 상태를 선택합니다. Project Status는 {board}, Issue는 열린 상태로 유지됩니다.',
   'cli.reconcile.choose-label-reason': '선택한 상태가 현재 Project Status와 일치하므로 누락된 기준 Issue 라벨만 추가합니다.',
   'cli.reconcile.status-option-not-found': 'Project {owner}/{project}에 {expected}라는 Status 선택지가 없습니다. 상태를 변경하기 전에 선택지와 설정된 대응 관계를 확인해 주세요.',

@@ -72,6 +72,69 @@ const input = (overrides: Partial<ReconcileInput> = {}): ReconcileInput => ({
 });
 
 describe('planReconcile', () => {
+  it('offers a confirmed label-only repair for an eligible closed Issue and detects stale observations', async () => {
+    const rules = defaultProcess().columns;
+    const policy = { pullRequest: 'optional' as const, closingPullRequest: false, exceptions: false };
+    let labels = ['task', 'status:backlog'];
+    let board = 'Done';
+    let writes = 0;
+    let evidenceMode: 'none' | 'closing' | 'incomplete' = 'none';
+    let driftAfterWrite = false;
+    const options = ['Todo', 'In Progress', 'Done'];
+    const fetch = (async (_url: string, init: { body: string }) => {
+      const request = JSON.parse(init.body);
+      if (!request.query.includes('items(first:100')) throw new Error('unexpected Project write');
+      return { ok: true, status: 200, json: async () => ({ data: { repositoryOwner: { projectV2: { title: 'Selected', field: { options: options.map((name) => ({ name })) }, items: { pageInfo: { hasNextPage: false, endCursor: null }, nodes: [{ id: 'selected-item', fieldValueByName: { name: board }, content: { __typename: 'Issue', repository: { nameWithOwner: 'me/Weaver' }, number: 10, title: 'Card', url: url(10), state: 'CLOSED', labels: { nodes: labels.map((name) => ({ name })), pageInfo: { hasNextPage: false } }, assignees: { nodes: [], pageInfo: { hasNextPage: false } } } }] } } } } }) };
+    }) as unknown as NonNullable<ReconcileInput['fetch']>;
+    const fetchFn = (async (address: string, init?: { method?: string; body?: string }) => {
+      if (init?.method === 'PUT') { writes++; labels = JSON.parse(init.body!).labels; if (driftAfterWrite) board = 'Todo'; return { ok: true, status: 200, json: async () => [] }; }
+      if (address.includes('/timeline')) return { ok: evidenceMode !== 'incomplete', status: evidenceMode === 'incomplete' ? 500 : 200, headers: { get: () => null }, json: async () => evidenceMode === 'closing' ? [{ event: 'cross-referenced', source: { issue: { number: 50, title: 'Implementation', html_url: 'https://github.com/me/Weaver/pull/50', repository_url: 'https://api.github.com/repos/me/Weaver', pull_request: {} } } }] : [] };
+      if (address.endsWith('/pulls/50')) return { ok: true, status: 200, json: async () => ({ state: 'closed', merged_at: '2026-11-29T00:00:00Z', body: 'Closes #10', head: { sha: 'abc' } }) };
+      if (address.includes('/check-runs?')) return { ok: true, status: 200, json: async () => ({ total_count: 1, check_runs: [{ status: 'completed', conclusion: 'success' }] }) };
+      if (address.includes('/status?')) return { ok: true, status: 200, json: async () => ({ state: 'success', total_count: 0, statuses: [] }) };
+      if (address.endsWith('/graphql')) return { ok: true, status: 200, json: async () => ({ data: { repository: { pullRequest: { closingIssuesReferences: { nodes: [{ number: 10, repository: { nameWithOwner: 'me/Weaver' } }], pageInfo: { hasNextPage: false, endCursor: null } } } } } }) };
+      if (address.includes('/labels/')) return { ok: true, status: 200, json: async () => ({ name: decodeURIComponent(address.split('/').pop()!), archived_at: null }) };
+      return { ok: true, status: 200, json: async () => ({ number: 10, title: 'Card', html_url: url(10), state: 'closed', labels, assignees: [] }) };
+    }) as unknown as FetchFn;
+    const snapshot = card(10, { state: 'closed', labels, boardStatus: board, boardStatusRead: true, projectItemId: 'selected-item', placement: placeIssue({ state: 'closed', labels }, rules) });
+    const common = { artifacts: quiet, cards: [snapshot], pulls: [], workspaceComplete: true, projectMembershipComplete: true, rulesFor: () => rules, freshRulesFor: async () => rules, evidenceFor: () => policy, freshEvidenceFor: async () => policy, statusOptions: options, fetch, fetchFn };
+    const action = (await planReconcile(input(common))).actions.find((a) => a.kind === 'issue.label');
+    expect(action?.finding).toMatchObject({ kind: 'board-status-differs', url: url(10) });
+    for (const changes of [
+      { workspaceComplete: false }, { projectMembershipComplete: false }, { statusOptions: undefined },
+      { cards: [{ ...snapshot, boardStatusRead: false }] },
+      { cards: [{ ...snapshot, projectItemId: undefined }] },
+      { rulesFor: () => ({ ...rules, source: 'board-status' as const }) },
+    ]) {
+      const refused = await planReconcile(input({ ...common, ...changes }));
+      expect(refused.actions.filter((entry) => entry.kind === 'issue.label')).toEqual([]);
+    }
+    const korean = (await planReconcile(input({ ...common, locale: 'ko' }))).actions.find((entry) => entry.kind === 'issue.label');
+    expect(formatNotice(korean!.summary, 'ko')).toContain('status:verified');
+    const declined = await executeActions([action!], { locale: 'en', approved: new Set(), interactive: true, ask: async () => false, log: { append: async () => {} }, actor: 'test', now: () => new Date(), note: () => {} });
+    expect(declined[0].outcome).toBe('declined'); expect(writes).toBe(0);
+    board = 'Todo'; await expect(action!.run()).rejects.toThrow(); expect(writes).toBe(0);
+    board = 'Done'; await action!.run(); expect(labels).toEqual(['status:verified', 'task']); expect(writes).toBe(1);
+    await expect(action!.run()).rejects.toThrow(); expect(writes).toBe(1);
+    const strict = await planReconcile(input({ ...common, evidenceFor: () => defaultProcess().evidence }));
+    expect(strict.actions.filter((entry) => entry.kind === 'issue.label')).toEqual([]);
+    labels = ['task', 'status:backlog'];
+    evidenceMode = 'closing';
+    const strictPolicy = defaultProcess().evidence;
+    const required = { ...common, evidenceFor: () => strictPolicy, freshEvidenceFor: async () => strictPolicy };
+    const closingAction = (await planReconcile(input(required))).actions.find((entry) => entry.kind === 'issue.label');
+    expect(closingAction).toBeDefined();
+    evidenceMode = 'incomplete'; await expect(closingAction!.run()).rejects.toThrow(); expect(writes).toBe(1);
+    evidenceMode = 'closing'; driftAfterWrite = true;
+    await expect(closingAction!.run()).rejects.toThrow(); expect(writes).toBe(2); expect(board).toBe('Todo');
+    labels = ['task', 'status:backlog']; board = 'Done'; driftAfterWrite = false;
+    const withException = loadWorkspace([{ path: 'TASK-010.md', text: task('TASK-010', `issue: ${url(10)}\nevidence_exception: Reviewed retrospective work\n`) }]).artifacts;
+    let exception = 'Reviewed retrospective work';
+    const exceptionPlan = await planReconcile(input({ ...common, artifacts: withException, evidenceFor: () => strictPolicy, freshEvidenceFor: async () => strictPolicy, freshTaskException: async () => ({ issue: url(10), evidenceException: exception }) }));
+    const exceptionAction = exceptionPlan.actions.find((entry) => entry.kind === 'issue.label');
+    expect(formatNotice(exceptionAction!.reason, 'en')).toContain(exception);
+    exception = 'changed'; await expect(exceptionAction!.run()).rejects.toThrow(); expect(writes).toBe(2);
+  });
   it('sorts what the Overview reports into actions and a report, following the DEC-012 table', async () => {
     const plan = await planReconcile(input());
     expect(plan.actions.map((a) => `${a.kind} ${a.target}`).sort()).toEqual([

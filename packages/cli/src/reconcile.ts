@@ -18,8 +18,10 @@ import {
   statusResolutionChoices,
   type KanbanColumn,
   PROJECT_STATUS_FOR_COLUMN,
+  evidenceGaps,
+  honoredException,
 } from '@ebrain-lab/weaver-markdown';
-import { addExistingIssueLabel, existingRepositoryLabel, addIssueComment, hasIssueComment, fetchIssue, readProject, setProjectField, NoticeError, type Fetch, type FetchFn, type ProjectCard } from '@ebrain-lab/weaver-github';
+import { addExistingIssueLabel, replaceIssueLabels, existingRepositoryLabel, addIssueComment, hasIssueComment, fetchIssue, fetchEvidence, readProject, setProjectField, NoticeError, type Fetch, type FetchFn, type ProjectCard } from '@ebrain-lab/weaver-github';
 import { attribution, PlannedAction, ReportItem } from './actions';
 import { cardNotices } from './cards';
 import { FilesContext, planDraftTask, planLinkIssue } from './reconcileFiles';
@@ -57,12 +59,15 @@ export interface ReconcileInput {
   files?: FilesContext;
   /** Re-read effective rules immediately before a status write; unavailable means writes fail closed. */
   freshRulesFor?: (repository: string) => Promise<ColumnRules | undefined>;
+  freshEvidenceFor?: (repository: string) => Promise<EvidenceRules | undefined>;
   /** Check that the selected Project and repository scope have not changed. */
   freshSetupMatches?: () => Promise<boolean>;
   /** Re-read the workspace before status decisions, refusing invalid or inaccessible artifacts. */
   freshWorkspaceComplete?: () => Promise<boolean>;
   /** Re-read the task file link before adding an Issue to the selected Project. */
   freshTaskIssue?: (path: string) => Promise<string | undefined>;
+  /** Re-read a recorded exception and Issue link before and after using an exception. */
+  freshTaskException?: (path: string) => Promise<{ issue?: string; evidenceException?: string } | undefined>;
   choice?: { issueUrl: string; column: KanbanColumn };
   now: Date;
   fetch?: Fetch;
@@ -167,6 +172,44 @@ export async function planReconcile(input: ReconcileInput): Promise<ReconcilePla
         const expected = String(m.args.expected ?? '');
         if (!card || !expected) break;
         if (card.state === 'closed') {
+          const rules = input.rulesFor?.(card.repository);
+          const policy = input.evidenceFor?.(card.repository);
+          const target = rules?.labels.Verified;
+          const projection = rules?.projection === undefined ? PROJECT_STATUS_FOR_COLUMN.Verified : rules.projection.Verified;
+          const current = rules && card.labels.filter((label) => Object.values(rules.labels).includes(label));
+          const tasks = input.artifacts.filter((artifact): artifact is TaskArtifact => artifact.kind === 'task' && !!artifact.issue && normalizeIssueUrl(artifact.issue) === normalizeIssueUrl(card.url));
+          const exception = tasks.length === 1 && policy ? honoredException(tasks[0].evidenceException, policy) : undefined;
+          const eligible = rules?.source === 'labels' && policy && target && current?.length === 1 && current[0] !== target && Object.values(rules.labels).filter((label) => label === target).length === 1 && projection && card.boardStatusRead === true && card.boardStatus === projection && input.statusOptions?.filter((status) => status === projection).length === 1 && input.workspaceComplete === true && input.projectMembershipComplete === true && card.projectItemId;
+          const evidence = eligible && !exception && await fetchEvidence(input.token, card.url, input.fetchFn);
+          const safeEvidence = exception ? Boolean(input.freshTaskException) : evidence && evidence.ok && evidenceGaps('Verified', evidence.evidence, policy).length === 0 && !evidence.evidence.pulls.some((pull) => pull.checksError);
+          const safe = eligible && safeEvidence && await existingRepositoryLabel(input.token, card.url, target, input.fetchFn);
+          if (safe && rules && policy && target && current && card.projectItemId) {
+            const itemId = card.projectItemId, labels = [...card.labels].sort(), nextLabels = [...card.labels.filter((label) => label !== current[0]), target].sort();
+            const evidenceSnapshot = evidence && evidence.ok ? JSON.stringify(evidence.evidence) : null;
+            const exceptionTask = exception ? tasks[0] : undefined;
+            const exceptionMatches = async () => {
+              if (!exceptionTask || !exception) return true;
+              const latest = await input.freshTaskException?.(exceptionTask.path);
+              return Boolean(latest?.issue && normalizeIssueUrl(latest.issue) === normalizeIssueUrl(card.url) && latest.evidenceException === exception);
+            };
+            actions.push({
+              kind: 'issue.label', target: `${card.repository}#${card.number}`,
+              summary: { code: 'cli.reconcile.closed-label', args: { ref: `${card.repository}#${card.number}`, before: current[0], label: target, owner: input.project.owner, project: input.project.number, board: projection } },
+              reason: exception ? { code: 'cli.reconcile.closed-label-exception', args: { reason: exception, path: exceptionTask!.path } } : { code: 'cli.reconcile.closed-label-reason' },
+              fingerprint: JSON.stringify([input.project, repositoryScope, card.url, itemId, labels, card.boardStatus, input.statusOptions, rules, policy, evidenceSnapshot, exceptionTask?.path ?? null, exception ?? null]),
+              run: async () => {
+                if (!await input.freshSetupMatches?.() || !await input.freshWorkspaceComplete?.()) throw new NoticeError({ code: 'cli.reconcile.stale' });
+                const [freshRules, freshPolicy, before, issue, freshEvidence] = await Promise.all([input.freshRulesFor?.(card.repository), input.freshEvidenceFor?.(card.repository), readProject(input.token, input.project, [card.repository], input.fetch), fetchIssue(input.token, card.url, input.fetchFn), exception ? Promise.resolve(undefined) : fetchEvidence(input.token, card.url, input.fetchFn)]);
+                const item = before.ok ? before.read.cards.find((entry) => normalizeIssueUrl(entry.url) === normalizeIssueUrl(card.url)) : undefined;
+                if (JSON.stringify(freshRules) !== JSON.stringify(rules) || JSON.stringify(freshPolicy) !== JSON.stringify(policy) || !before.ok || before.read.membershipComplete !== true || JSON.stringify(before.read.statusOptions ?? null) !== JSON.stringify(input.statusOptions ?? null) || !item || item.projectItemId !== itemId || item.boardStatusRead !== true || item.boardStatus !== card.boardStatus || item.state !== 'closed' || !issue.ok || issue.issue.state !== 'closed' || JSON.stringify([...item.labels].sort()) !== JSON.stringify(labels) || JSON.stringify([...issue.issue.labels].sort()) !== JSON.stringify(labels) || (exception ? !await exceptionMatches() : !freshEvidence?.ok || JSON.stringify(freshEvidence.evidence) !== evidenceSnapshot) || !await existingRepositoryLabel(input.token, card.url, target, input.fetchFn)) throw new NoticeError({ code: 'cli.reconcile.stale' });
+                await replaceIssueLabels(input.token, card.url, nextLabels, input.fetchFn);
+                const [after, afterIssue, afterRules, afterPolicy, afterEvidence] = await Promise.all([readProject(input.token, input.project, [card.repository], input.fetch), fetchIssue(input.token, card.url, input.fetchFn), input.freshRulesFor?.(card.repository), input.freshEvidenceFor?.(card.repository), exception ? Promise.resolve(undefined) : fetchEvidence(input.token, card.url, input.fetchFn)]);
+                const observed = after.ok ? after.read.cards.find((entry) => normalizeIssueUrl(entry.url) === normalizeIssueUrl(card.url)) : undefined;
+                if (!await input.freshSetupMatches?.() || !after.ok || after.read.membershipComplete !== true || JSON.stringify(after.read.statusOptions ?? null) !== JSON.stringify(input.statusOptions ?? null) || !observed || observed.projectItemId !== itemId || observed.boardStatusRead !== true || observed.boardStatus !== card.boardStatus || observed.state !== 'closed' || !afterIssue.ok || afterIssue.issue.state !== 'closed' || JSON.stringify([...observed.labels].sort()) !== JSON.stringify(nextLabels) || JSON.stringify([...afterIssue.issue.labels].sort()) !== JSON.stringify(nextLabels) || JSON.stringify(afterRules) !== JSON.stringify(rules) || JSON.stringify(afterPolicy) !== JSON.stringify(policy) || (exception ? !await exceptionMatches() : !afterEvidence?.ok || JSON.stringify(afterEvidence.evidence) !== evidenceSnapshot)) throw new NoticeError({ code: 'cli.reconcile.verify-failed' });
+              },
+            });
+            break;
+          }
           reports.push({ ...item('report', false), message: formatNotice({ code: 'cli.reconcile.closed-board-review', args: { ref: `${card.repository}#${card.number}`, owner: input.project.owner, project: input.project.number, board: card.boardStatus ?? '—', expected, label: String(m.args.label ?? '—') } }, locale) });
           break;
         }
@@ -324,7 +367,7 @@ export async function planReconcile(input: ReconcileInput): Promise<ReconcilePla
     const isTask = card.taskId !== undefined || card.labels.includes('task');
     const rules = input.rulesFor?.(card.repository);
     const plan = planMove(card, 'Verified', rules);
-    if (card.state === 'closed' && isTask && !plan.unavailable && !plan.noop) {
+    if (card.state === 'closed' && isTask && !plan.unavailable && !plan.noop && !actions.some((action) => action.kind === 'issue.label' && action.finding?.url && normalizeIssueUrl(action.finding.url) === normalizeIssueUrl(card.url))) {
       reports.push({ tier: 'report', kind: 'closed-without-verified', subject: `${card.repository}#${card.number}`, message: formatNotice({ code: 'cli.reconcile.closed-review', args: { ref: `${card.repository}#${card.number}` } }, locale), automated: false, url: card.url });
     }
   }

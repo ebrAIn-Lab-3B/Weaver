@@ -109,6 +109,15 @@ describe('planReconcile', () => {
     const incompleteLabel = (async () => ({ ok: true, status: 200, json: async () => ({ name: 'status:backlog' }) })) as unknown as FetchFn;
     const noArchiveState = await planReconcile(input({ ...common, choice: { issueUrl: url(10), column: 'Backlog' }, fetchFn: incompleteLabel }));
     expect(noArchiveState.actions.filter((a) => a.kind === 'issue.label')).toEqual([]);
+    const unreadWorkspace = await planReconcile(input({ ...common, workspaceComplete: false, choice: { issueUrl: url(10), column: 'Backlog' } }));
+    expect(unreadWorkspace.actions.filter((a) => a.kind === 'issue.label')).toEqual([]);
+    expect(unreadWorkspace.reports).toContainEqual(expect.objectContaining({ kind: 'workspace-invalid' }));
+    const unknownCardFile = await planReconcile(input({ ...common, artifacts: quiet.filter((artifact) => artifact.kind !== 'task'), workspaceComplete: false, choice: { issueUrl: url(10), column: 'Backlog' } }));
+    expect(unknownCardFile.reports).toContainEqual(expect.objectContaining({ kind: 'card-file-unknown', url: url(10) }));
+    expect(unknownCardFile.reports).toContainEqual(expect.objectContaining({ kind: 'status-source-needs-decision', url: url(10) }));
+    expect(unknownCardFile.actions.filter((a) => a.kind === 'issue.label')).toEqual([]);
+    const unreadMembership = await planReconcile(input({ ...common, projectMembershipComplete: false, choice: { issueUrl: url(10), column: 'Backlog' } }));
+    expect(unreadMembership.actions.filter((a) => a.kind === 'issue.label')).toEqual([]);
     for (const choice of [{ issueUrl: url(11), column: 'Backlog' as const }, { issueUrl: url(10), column: 'In progress' as const }, { issueUrl: url(10), column: 'Verified' as const }]) {
       const plan = await planReconcile(input({ ...common, choice }));
       expect(plan.actions.filter((a) => a.kind === 'issue.label')).toEqual([]);

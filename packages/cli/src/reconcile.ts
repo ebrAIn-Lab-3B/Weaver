@@ -264,6 +264,8 @@ export async function planReconcile(input: ReconcileInput): Promise<ReconcilePla
       }
       case 'card-file-unknown':
       case 'issue-project-unknown':
+        reports.push(item('report', false));
+        break;
       case 'status-source-needs-decision': {
         const card = byUrl.get(normalizeIssueUrl(m.url ?? ''));
         const rules = card && input.rulesFor?.(card.repository);

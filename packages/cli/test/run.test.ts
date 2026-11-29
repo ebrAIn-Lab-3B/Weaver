@@ -2036,7 +2036,7 @@ describe('rule-based status reconciliation flow', () => {
     let writes = 0;
     const issueUrl = 'https://github.com/me/Weaver/issues/10';
     deps.fetch = async (url, init) => {
-      if (url.endsWith('/labels/status%3Abacklog')) return { ok: true, status: 200, json: async () => ({ name: 'status:backlog' }) };
+      if (url.endsWith('/labels/status%3Abacklog')) return { ok: true, status: 200, json: async () => ({ name: 'status:backlog', archived_at: null }) };
       if (url.endsWith('/issues/10/labels') && init.method === 'POST') {
         writes++; labels = [...labels, ...JSON.parse(init.body).labels];
         return { ok: true, status: 200, json: async () => labels };

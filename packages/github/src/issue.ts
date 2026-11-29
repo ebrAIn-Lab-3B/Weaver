@@ -121,7 +121,7 @@ export async function existingRepositoryLabel(token: string, issueUrl: string, l
     const response = await rest({ token, fetchFn }, 'GET', `/repos/${ref.owner}/${ref.repo}/labels/${encodeURIComponent(label)}`);
     if (!response.ok) return false;
     const body = await response.json() as { name?: unknown; archived_at?: unknown };
-    return body.name === label && (body.archived_at === undefined || body.archived_at === null);
+    return body.name === label && body.archived_at === null;
   } catch { return false; }
 }
 

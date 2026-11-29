@@ -47,7 +47,7 @@ function rest(comments: unknown = [], status = 200) {
   const fetchFn = (async (url: string, init?: { method?: string; body?: string }) => {
     calls.push({ method: init?.method ?? 'GET', url, ...(init?.body ? { body: JSON.parse(init.body) } : {}) });
     const ok = status < 400;
-    if (url.includes('/labels/') && (init?.method ?? 'GET') === 'GET') return { ok, status, json: async () => ({ name: decodeURIComponent(url.split('/').pop()!) }) };
+    if (url.includes('/labels/') && (init?.method ?? 'GET') === 'GET') return { ok, status, json: async () => ({ name: decodeURIComponent(url.split('/').pop()!), archived_at: null }) };
     const issue = /\/repos\/([^/]+)\/([^/]+)\/issues\/(\d+)$/.exec(url);
     return { ok, status, json: async () => (url.includes('/comments') && (init?.method ?? 'GET') === 'GET' ? comments : { number: issue ? Number(issue[3]) : 20, title: 'Issue', html_url: issue ? `https://github.com/${issue[1]}/${issue[2]}/issues/${issue[3]}` : url, state: 'open', labels: [], assignees: [] }) };
   }) as unknown as FetchFn;
@@ -106,6 +106,9 @@ describe('planReconcile', () => {
     const unavailableLabel = await planReconcile(input({ ...common, choice: { issueUrl: url(10), column: 'Backlog' }, fetchFn: rest([], 404).fetchFn }));
     expect(unavailableLabel.actions.filter((a) => a.kind === 'issue.label')).toEqual([]);
     expect(unavailableLabel.reports.find((r) => r.kind === 'status-source-needs-decision')?.message).toContain('could not be confirmed');
+    const incompleteLabel = (async () => ({ ok: true, status: 200, json: async () => ({ name: 'status:backlog' }) })) as unknown as FetchFn;
+    const noArchiveState = await planReconcile(input({ ...common, choice: { issueUrl: url(10), column: 'Backlog' }, fetchFn: incompleteLabel }));
+    expect(noArchiveState.actions.filter((a) => a.kind === 'issue.label')).toEqual([]);
     for (const choice of [{ issueUrl: url(11), column: 'Backlog' as const }, { issueUrl: url(10), column: 'In progress' as const }, { issueUrl: url(10), column: 'Verified' as const }]) {
       const plan = await planReconcile(input({ ...common, choice }));
       expect(plan.actions.filter((a) => a.kind === 'issue.label')).toEqual([]);
@@ -125,7 +128,7 @@ describe('planReconcile', () => {
     }) as unknown as NonNullable<ReconcileInput['fetch']>;
     const fetchFn = (async (address: string, init?: { method?: string; body?: string }) => {
       if (init?.method === 'POST') { writes++; labels = [...labels, ...JSON.parse(init.body!).labels]; if (driftAfterWrite) board = 'In Progress'; return { ok: true, status: 200, json: async () => [] }; }
-      if (address.includes('/labels/')) return { ok: true, status: 200, json: async () => ({ name: decodeURIComponent(address.split('/').pop()!) }) };
+      if (address.includes('/labels/')) return { ok: true, status: 200, json: async () => ({ name: decodeURIComponent(address.split('/').pop()!), archived_at: null }) };
       return { ok: true, status: 200, json: async () => ({ number: 10, title: 'Card', html_url: url(10), state: 'open', labels, assignees: [] }) };
     }) as unknown as FetchFn;
     const snapshot = card(10, { labels: ['task'], boardStatus: 'Todo', boardStatusRead: true, projectItemId: 'selected-item', placement: placeIssue({ state: 'open', labels: ['task'] }, rules) });

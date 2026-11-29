@@ -20,4 +20,11 @@ Create the publisher account and token, then publish to the Marketplace and/or O
 
 Deferred by the maintainer on 2026-10-30. When picked up, start with the VS Code Marketplace (publisher `palab`, matching the extension ID `palab.weaver`); Open VSX follows. Publish a pre-release first, and put tokens in repository secrets only.
 
-The publisher and extension ID were subsequently changed to `ebrain-lab` and `ebrain-lab.weaver` by [DEC-021](../decisions/DEC-021-ebrain-lab-names-and-first-official-release.md). Marketplace publishing remains pending until the publisher is configured and a pre-release is published and installed. The prepared GitHub Actions workflow uses trusted publishing without a token.
+The publisher and extension ID were subsequently changed to `ebrain-lab` and `ebrain-lab.weaver` by [DEC-021](../decisions/DEC-021-ebrain-lab-names-and-first-official-release.md). The GitHub Actions workflow uses trusted publishing without a token.
+
+## Publication evidence
+
+- [PR #437](https://github.com/ebrAIn-Lab-3B/Weaver/pull/437) prepared the publishing workflow and Marketplace icon.
+- The [publishing workflow](https://github.com/ebrAIn-Lab-3B/Weaver/actions/runs/46272517266) published `ebrain-lab.weaver` version `0.1.27` as a pre-release on 2026-11-29. The publisher management page later showed the version with a green check and Public availability.
+- After Marketplace verification, `vsce search ebrain-lab` returned the extension and `code --install-extension ebrain-lab.weaver --pre-release` installed version `0.1.27` into a separate extensions directory. The installed VSIX had previously opened Overview in a normal VS Code window. The Marketplace-installed copy has not been opened for an interactive smoke test.
+- Open VSX remains a follow-up; the requirement accepts either registry.

@@ -65,7 +65,7 @@ Weaver is developed with Weaver, and it is in use: the extension and the `weaver
 - **The `weaver` tool**: list, show, create a task, move a card, attach evidence, reconcile, and start a process file. A write is shown first and happens only after it is approved.
 - **Finishing in VS Code**: a GitHub page opens in a tab of the editor, and the Overview follows what happens there.
 
-Not done yet: user stories on the board ([REQ-016](docs/requirements/REQ-016-user-stories-on-the-board.md)), moving a card by dragging it ([REQ-017](docs/requirements/REQ-017-drag-and-drop-cards.md)), discussions kept with requirements and tasks ([REQ-013](docs/requirements/REQ-013-keep-discussions-with-requirements-and-tasks.md)), and publishing to a registry (`TASK-022`). The `status` of each requirement file says how far it is.
+Not done yet: user stories on the board ([REQ-016](docs/requirements/REQ-016-user-stories-on-the-board.md)), moving a card by dragging it ([REQ-017](docs/requirements/REQ-017-drag-and-drop-cards.md)), and discussions kept with requirements and tasks ([REQ-013](docs/requirements/REQ-013-keep-discussions-with-requirements-and-tasks.md)). A Marketplace pre-release is available; Open VSX publishing remains pending ([distribution guide](docs/onboarding/distribution.md)). The `status` of each requirement file says how far it is.
 
 ## Problem
 

@@ -6,10 +6,10 @@ This page lists the ways to get the Weaver VS Code extension to other people, wh
 |---|---|---|
 | VSIX file | Works today | A built `.vsix` file |
 | GitHub Release | Works from the first tag | A `v*` tag that matches the extension version |
-| VS Code Marketplace | Planned | A publisher account and a token |
-| Open VSX | Planned | Same as Marketplace, plus an Open VSX account |
+| VS Code Marketplace | Pre-release available | VS Code; select the pre-release version |
+| Open VSX | Planned | An Open VSX publisher account and token |
 
-Start with the VSIX file while the user base is small. Publish to a registry only after the first feedback has been handled.
+Install the Marketplace pre-release or use the VSIX file from a GitHub Release.
 
 ## VSIX file (works today)
 
@@ -54,9 +54,9 @@ Pushing a tag builds the VSIX and the `weaver` command-line tool in CI and attac
 
 The same workflow runs the checks and tests first, so a broken build never reaches a release.
 
-## VS Code Marketplace (pending publisher setup)
+## VS Code Marketplace (pre-release)
 
-The first publication is a pre-release. Create or access the `ebrain-lab` publisher in the [Marketplace management page](https://marketplace.visualstudio.com/manage), then configure Trusted Publishing for owner `ebrAIn-Lab-3B`, repository `Weaver`, workflow `marketplace.yml`, with no environment. See [Microsoft's publishing guide](https://code.visualstudio.com/api/working-with-extensions/publishing-extension#publish-with-github-actions-and-trusted-publishing). This workflow uses GitHub OIDC and needs no stored PAT.
+The first publication, `0.1.27`, is a [Marketplace pre-release](https://marketplace.visualstudio.com/items?itemName=ebrain-lab.weaver). Search for `ebrAIn.lab Weaver` in VS Code and select the pre-release version to install it. The `ebrain-lab` publisher uses Trusted Publishing for owner `ebrAIn-Lab-3B`, repository `Weaver`, workflow `marketplace.yml`, with no environment. See [Microsoft's publishing guide](https://code.visualstudio.com/api/working-with-extensions/publishing-extension#publish-with-github-actions-and-trusted-publishing). This workflow uses GitHub OIDC and needs no stored PAT.
 
 After this workflow and the desired extension changes are merged, prepare and test a new release as above. The selected tag must contain the workflow and match the extension version. Run **Publish Marketplace pre-release** in GitHub Actions against that tag. It checks and builds the extension, packages a pre-release VSIX, and publishes it as `ebrain-lab.weaver`. Search for it in VS Code, opt into pre-releases, and install it to verify the listing. Record the workflow and installation evidence on TASK-022; do not claim completion from a successful build alone.
 

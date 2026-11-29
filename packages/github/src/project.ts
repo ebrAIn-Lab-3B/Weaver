@@ -59,7 +59,7 @@ const MAX_PAGES = 50;
 const buildQuery = (fields: readonly string[]): string =>
   `query($o:String!,$n:Int!,$c:String){repositoryOwner(login:$o){... on ProjectV2Owner{projectV2(number:$n){title field(name:"Status"){... on ProjectV2SingleSelectField{options{name}}} items(first:${PAGE},after:$c){pageInfo{hasNextPage endCursor} nodes{id fieldValueByName(name:"Status"){... on ProjectV2ItemFieldSingleSelectValue{name}} ${fields
     .map((name, i) => `f${i}:fieldValueByName(name:${JSON.stringify(name)}){... on ProjectV2ItemFieldSingleSelectValue{name} ... on ProjectV2ItemFieldTextValue{text}}`)
-    .join(' ')} content{__typename ... on Issue{number title url state updatedAt closedByPullRequestsReferences(last:3,includeClosedPrs:true){totalCount nodes{number url title state}} timelineItems(last:3,itemTypes:[CROSS_REFERENCED_EVENT]){totalCount nodes{... on CrossReferencedEvent{source{... on PullRequest{number url title state}}}}} repository{nameWithOwner} labels(first:100){pageInfo{hasNextPage} nodes{name}} assignees(first:10){pageInfo{hasNextPage} nodes{login}}}}}}}}}}`;
+    .join(' ')} content{__typename ... on Issue{number title url state updatedAt closedByPullRequestsReferences(last:100,includeClosedPrs:true){totalCount nodes{number url title state}} timelineItems(last:100,itemTypes:[CROSS_REFERENCED_EVENT]){totalCount nodes{... on CrossReferencedEvent{source{... on PullRequest{number url title state}}}}} repository{nameWithOwner} labels(first:100){pageInfo{hasNextPage} nodes{name}} assignees(first:10){pageInfo{hasNextPage} nodes{login}}}}}}}}}}`;
 
 interface ItemNode {
   id?: string;

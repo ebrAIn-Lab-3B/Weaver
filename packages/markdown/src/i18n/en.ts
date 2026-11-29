@@ -369,7 +369,7 @@ export const en = {
   'mismatch.board-status-missing': '{repository}#{number} has no Project Status; Issue label {label} projects to {expected}. Review before changing it.',
   'mismatch.board-status-unread': 'Project Status for {repository}#{number} was not read. Refresh the Project before diagnosing or changing that status.',
   'mismatch.projection-unmapped': '{repository}#{number} has Issue label {label} and no configured Project Status projection for {column}. Review the process mapping.',
-  'mismatch.pulls-incomplete': 'Not all PR references for {repository}#{number} were read. Overview reads recent references only; inspect PR evidence to read more.',
+  'mismatch.pulls-incomplete': 'Not all PR references for {repository}#{number} were read. Overview reads up to 100 recent references of each kind; inspect PR evidence to read more.',
   'mismatch.status-source-needs-decision': '{repository}#{number}: the authoritative {source} status is missing, conflicting, unmapped or unread (observed: {observed}). Issue labels: {labels}; Project Status: {board}. Review the intended state and choose the appropriate Issue or Project change, or update the process mapping.',
   'observation.not-read': 'not read',
   'observation.none': 'none',

@@ -255,12 +255,25 @@ describe('readProject', () => {
     expect(cards[2].pullsIncomplete).toBe(true);
   });
 
+  it('distinguishes a complete larger reference list from one beyond the query limit', async () => {
+    const events = Array.from({ length: 23 }, () => ({ source: {} }));
+    const complete = issue('me/Weaver', 1, { closedByPullRequestsReferences: { totalCount: 0, nodes: [] }, timelineItems: { totalCount: 23, nodes: events } });
+    const truncated = issue('me/Weaver', 2, { closedByPullRequestsReferences: { totalCount: 0, nodes: [] }, timelineItems: { totalCount: 101, nodes: Array.from({ length: 100 }, () => ({ source: {} })) } });
+    const { fetchImpl } = fake({ body: page([complete, truncated], null) });
+    const result = await readProject('t', project, undefined, fetchImpl);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.read.cards[0].pullsIncomplete).toBeUndefined();
+    expect(result.read.cards[1].pullsIncomplete).toBe(true);
+  });
+
   it('asks for the pull requests in the same query, and adds no request', async () => {
     const { fetchImpl, asked } = fake({ body: page([issue('me/Weaver', 1)], null) });
     await readProject('t', project, ['me/Weaver'], fetchImpl);
     expect(asked).toHaveLength(1);
     const query = (asked[0] as unknown as { query: string }).query;
-    expect(query).toContain('closedByPullRequestsReferences(last:3');
+    expect(query).toContain('closedByPullRequestsReferences(last:100');
+    expect(query).toContain('timelineItems(last:100');
     expect(query).toContain('nodes{number url title state}');
     expect(query).toContain('CrossReferencedEvent');
   });

@@ -20,6 +20,7 @@ import {
   repositoryFromRemote,
   requirementForTask,
   Setup,
+  statusResolutionChoices,
   taskIdsOfPull,
   t,
 } from '@ebrain-lab/weaver-markdown';
@@ -546,6 +547,8 @@ export async function run(argv: readonly string[], deps: Deps): Promise<number> 
   const all = toCliCards(cards, artifacts, deps.now(), idleDaysFor, evidenceFor);
 
   if (args.command === 'reconcile') {
+    const selectedColumn = args.options.choice ? parseColumn(args.options.to) : undefined;
+    if (args.options.choice && (!parseIssueUrl(args.options.choice) || !selectedColumn)) return fail(EXIT.usage, 'cli.missing-argument', { command: 'reconcile', argument: '--choice <Issue URL> --to <column>' });
     const setupUnchanged = async () => {
       const current = await loadSetup(root, deps, locale);
       return current.ok && current.setup.project.owner.toLowerCase() === setup.project.owner.toLowerCase() && current.setup.project.number === setup.project.number && JSON.stringify(current.setup.repositories ?? null) === JSON.stringify(setup.repositories ?? null);
@@ -564,6 +567,12 @@ export async function run(argv: readonly string[], deps: Deps): Promise<number> 
       unavailableRepositories: repositories.filter((name) => { const report = processes.get(name.toLowerCase()); return !report || report.file === 'failed' || report.issues.some((issue) => issue.severity === 'error'); }),
       rulesFor,
       freshSetupMatches: setupUnchanged,
+      freshWorkspaceComplete: async () => {
+        try {
+          const latest = loadWorkspace(await deps.files(root));
+          return !latest.issues.some((issue) => issue.severity === 'error' && !latest.artifacts.some((artifact) => artifact.path === issue.path));
+        } catch { return false; }
+      },
       freshTaskIssue: async (taskPath) => {
         const latest = loadWorkspace(await deps.files(root)).artifacts.find((artifact) => artifact.kind === 'task' && artifact.path === taskPath);
         return latest?.kind === 'task' ? latest.issue : undefined;
@@ -594,6 +603,7 @@ export async function run(argv: readonly string[], deps: Deps): Promise<number> 
       },
       artifacts,
       pulls: merged.flatMap((r) => (r.ok ? r.pulls : [])),
+      ...(args.options.choice && selectedColumn ? { choice: { issueUrl: args.options.choice, column: selectedColumn } } : {}),
       now: deps.now(),
       fetch: deps.fetch,
       fetchFn: deps.fetch as unknown as FetchFn | undefined,
@@ -603,6 +613,17 @@ export async function run(argv: readonly string[], deps: Deps): Promise<number> 
     const context = {
       project: setup.project,
       statusOptions: boardRead.statusOptions ?? null,
+      statusChoices: cards.flatMap((card) => {
+        const rules = rulesFor(card.repository);
+        const report = processes.get(card.repository.toLowerCase());
+        if (!rules || !report || report.file === 'failed' || report.issues.some((issue) => issue.severity === 'error')) return [];
+        const gaps = card.placement.gaps.some((gap) => ['gap.no-status-label', 'gap.multiple-status-labels', 'gap.no-board-status', 'gap.unmapped-board-status', 'gap.closed-without-verified'].includes(gap.code));
+        const observedLabelColumn = Object.entries(rules.labels).find(([, label]) => card.labels.includes(label))?.[0];
+        const projection = observedLabelColumn && rules.source === 'labels' ? (rules.projection ?? PROJECT_STATUS_FOR_COLUMN)[observedLabelColumn as keyof typeof PROJECT_STATUS_FOR_COLUMN] : undefined;
+        if (!gaps && card.boardStatusRead === true && card.boardStatus && projection && projection === card.boardStatus) return [];
+        if (!gaps && rules.source === 'board-status' && card.boardStatusRead === true && card.boardStatus) return [];
+        return [{ issueUrl: card.url, state: card.state, labels: card.labels, boardStatus: card.boardStatus ?? null, source: rules.source, options: statusResolutionChoices({ rules, state: card.state, labels: card.labels, boardStatus: card.boardStatus, boardStatusRead: card.boardStatusRead === true, statusOptions: boardRead.statusOptions, workspaceComplete, projectMembershipComplete: boardRead.membershipComplete === true, projectItemKnown: Boolean(card.projectItemId) }) }];
+      }),
       incompletePullRepositories: merged.flatMap((result, index) => result.ok && !result.incomplete ? [] : [repositories[index]]),
       repositories: repositories.map((repository) => {
         const report = processes.get(repository.toLowerCase());

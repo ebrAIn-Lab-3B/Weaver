@@ -2029,6 +2029,41 @@ describe('rule-based status reconciliation flow', () => {
     for (const attempt of runs) expect(attempt.writes.some((entry) => /mutation|^RESERVE|^REST .*\/issues$/.test(entry))).toBe(false);
   });
 
+  it('plans, approves and rechecks a selected missing label without changing Project or Issue state', async () => {
+    const { deps, out } = setup();
+    const original = deps.fetch!;
+    let labels: string[] = [];
+    let writes = 0;
+    const issueUrl = 'https://github.com/me/Weaver/issues/10';
+    deps.fetch = async (url, init) => {
+      if (url.endsWith('/issues/10/labels') && init.method === 'POST') {
+        writes++; labels = [...labels, ...JSON.parse(init.body).labels];
+        return { ok: true, status: 200, json: async () => labels };
+      }
+      if (url.endsWith('/issues/10')) return { ok: true, status: 200, json: async () => ({ number: 10, title: 'Card', html_url: issueUrl, state: 'open', labels, assignees: [] }) };
+      if (url.endsWith('/graphql') && JSON.parse(init.body).query.includes('items(first:100')) {
+        const node = { ...issue(10, { labels: { nodes: labels.map((name) => ({ name })), pageInfo: { hasNextPage: false } } }), id: 'ITEM', fieldValueByName: { name: 'Todo' } };
+        return { ok: true, status: 200, json: async () => ({ data: { repositoryOwner: { projectV2: { title: 'Board', field: { options: [{ name: 'Todo' }, { name: 'In Progress' }, { name: 'Done' }] }, items: { pageInfo: { hasNextPage: false, endCursor: null }, nodes: [node] } } } } }) };
+      }
+      return original(url, init);
+    };
+    const args = ['reconcile', '--choice', issueUrl, '--to', 'Backlog'];
+    expect(await run(args, deps)).toBe(EXIT.ok);
+    const plan = JSON.parse(out.join('')); out.length = 0;
+    expect(plan.context.statusChoices[0].options.find((option: { column: string }) => option.column === 'Backlog').availability).toBe('label-only');
+    const action = plan.actions.find((a: { kind: string }) => a.kind === 'issue.label');
+    expect(action).toBeDefined(); expect(writes).toBe(0);
+    expect(await run([...args, '--approve', action.id], deps)).toBe(EXIT.ok);
+    const applied = JSON.parse(out.join('')); out.length = 0;
+    expect(applied.actions.find((a: { id: string }) => a.id === action.id).outcome).toBe('done');
+    expect(applied.recheck.status).toBe('read');
+    expect(applied.recheck.resolved).toContainEqual(expect.objectContaining({ kind: 'status-source-needs-decision' }));
+    expect(labels).toEqual(['status:backlog']); expect(writes).toBe(1);
+    expect(await run(args, deps)).toBe(EXIT.ok);
+    expect(JSON.parse(out.join('')).actions.filter((a: { kind: string }) => a.kind === 'issue.label')).toEqual([]);
+    expect(writes).toBe(1);
+  });
+
   it('declines a status repair interactively without an AI service or mutation', async () => {
     const { deps, out, writes } = setup();
     const original = deps.fetch!;

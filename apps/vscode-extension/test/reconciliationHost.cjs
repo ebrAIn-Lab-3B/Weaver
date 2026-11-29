@@ -4,7 +4,7 @@ const vscode = require('vscode');
 const { defaultProcess, placeIssue } = require('@ebrain-lab/weaver-markdown');
 const { processStore } = require('../dist/processStore');
 const { OverviewView } = require('../dist/overviewView');
-const { runStatusChoiceFlow } = require('../dist/reconcileMismatch');
+const { runStatusChoiceFlow, sameStatusSnapshot } = require('../dist/reconcileMismatch');
 const { renderOverviewHtml } = require('../dist/overviewHtml');
 
 async function run() {
@@ -65,6 +65,11 @@ async function run() {
     await view.guideMismatch({ ...incomplete, kind: 'board-status-differs' }, 'Review completion evidence');
     assert.equal(options.length, 3);
     assert(options[0].detail.includes('Review completion evidence'));
+    const snapshot = { issueUrl: 'https://github.com/o/r/issues/1', state: 'open', labels: [], boardStatus: 'Queue', source: 'labels', options: [] };
+    assert.equal(sameStatusSnapshot(snapshot, { ...snapshot }), true);
+    assert.equal(sameStatusSnapshot(snapshot, { ...snapshot, boardStatus: 'Working' }), false);
+    assert.equal(sameStatusSnapshot(snapshot, { ...snapshot, labels: ['changed'] }), false);
+    assert.equal(sameStatusSnapshot(snapshot, undefined), false);
     const selectedStatus = { column: 'Backlog', label: 'custom:queue', projectStatus: 'Queue', issueState: 'open', availability: 'label-only', reason: 'ready' };
     const finding = { kind: 'status-source-needs-decision', subject: '#1', url: 'https://github.com/o/r/issues/1' };
     const action = { id: 'approved-id', kind: 'issue.label', summary: 'Add custom:queue', reason: 'Missing status', finding };
@@ -86,6 +91,8 @@ async function run() {
     await runStatusChoiceFlow({ ...flow, select: async () => ({ ...selectedStatus, availability: 'manual', reason: 'closed' }) });
     assert.deepEqual(calls, ['manual']); calls = [];
     await runStatusChoiceFlow({ ...flow, plan: async () => ({ actions: [{ ...action, finding: { ...finding, url: 'https://github.com/o/r/issues/2' } }] }) });
+    assert.deepEqual(calls, ['error']); calls = [];
+    await runStatusChoiceFlow({ ...flow, plan: async () => ({ actions: [{ ...action, kind: 'board.status-choice' }] }) });
     assert.deepEqual(calls, ['error']); calls = [];
     await runStatusChoiceFlow(flow);
     assert.deepEqual(calls, ['plan', 'confirm', 'execute:approved-id', 'show']); calls = [];

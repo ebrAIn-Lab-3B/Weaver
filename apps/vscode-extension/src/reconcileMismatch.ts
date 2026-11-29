@@ -20,6 +20,11 @@ function sameFinding(a: Finding, b: Finding): boolean {
   return a.kind === b.kind && a.subject === b.subject && (a.path ?? '') === (b.path ?? '') && (a.url ?? '') === (b.url ?? '');
 }
 
+/** Treat any change between selection and the refreshed plan as stale. */
+export function sameStatusSnapshot(before: StatusChoices, after: StatusChoices | undefined): boolean {
+  return JSON.stringify(before) === JSON.stringify(after ?? null);
+}
+
 /** Coordinates one selected status action; planning and approval never execute a write. */
 export async function runStatusChoiceFlow(input: {
   finding: Finding;
@@ -36,7 +41,8 @@ export async function runStatusChoiceFlow(input: {
   if (selected.availability !== 'label-only' && selected.availability !== 'board-only') { await input.manual(selected); return; }
   const plan = await input.plan(selected);
   if (plan.error) { await input.error(plan.error.message); return; }
-  const matches = (plan.actions ?? []).filter((action) => (action.kind === 'issue.label' || action.kind === 'board.status-choice') && action.finding && sameFinding(action.finding, input.finding));
+  const expectedKind = selected.availability === 'label-only' ? 'issue.label' : 'board.status-choice';
+  const matches = (plan.actions ?? []).filter((action) => action.kind === expectedKind && action.finding && sameFinding(action.finding, input.finding));
   if (matches.length !== 1) {
     const reports = (plan.report ?? []).filter((report) => sameFinding(report, input.finding));
     await input.error(reports.map((report) => report.message).join(' ') || message('ui.reconcile.changed')); return;
@@ -89,7 +95,12 @@ export async function reconcileMismatch(finding: Mismatch, project: { owner: str
           detail: message('ui.reconcile.status-detail', { label: option.label ?? '—', state: message(`ui.overview.evidence.issue-state.${option.issueState}`), board: option.projectStatus ?? '—', reason }), option };
       }), { placeHolder: message('ui.reconcile.status-pick', { state: message(`ui.overview.evidence.issue-state.${status.state}`), labels: status.labels.join(', ') || '—', board: status.boardStatus ?? '—', source: status.source }), matchOnDetail: true }))?.option,
       manual: async (option) => onNoAction(message('ui.reconcile.status.manual', { reason: message(`ui.reconcile.status.${option.reason}`) })),
-      plan: async (option) => await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: message('ui.reconcile.running') }, () => command(['--choice', status.issueUrl, '--to', option.column])),
+      plan: async (option) => {
+        const next = await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: message('ui.reconcile.running') }, () => command(['--choice', status.issueUrl, '--to', option.column]));
+        const current = next.context?.statusChoices?.find((entry) => entry.issueUrl === status.issueUrl);
+        if (!next.error && !sameStatusSnapshot(status, current)) return { error: { message: message('ui.reconcile.changed') } };
+        return next;
+      },
       confirm: async (action) => {
         const approve = message('ui.reconcile.apply');
         return await vscode.window.showWarningMessage(message('ui.reconcile.confirm'), { modal: true, detail: `${action.summary}\n\n${action.reason}` }, approve) === approve;

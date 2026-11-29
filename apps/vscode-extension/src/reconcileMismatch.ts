@@ -125,7 +125,7 @@ export async function reconcileMismatch(finding: Mismatch, project: { owner: str
   await showResult(result, choice);
 }
 
-async function showResult(result: Result, choice: Action): Promise<void> {
+export function formatReconcileResult(result: Result, choice: Action): string {
   const executed = result.actions?.find((action) => action.id === choice.id);
   const outcome = executed ? message(`cli.outcome.${executed.outcome}`) : message('ui.reconcile.changed');
   const recheck = result.recheck;
@@ -139,7 +139,10 @@ async function showResult(result: Result, choice: Action): Promise<void> {
     if (recheck.unavailablePullRepositories?.length) lines.push(message('ui.reconcile.recheck-pulls', { repositories: recheck.unavailablePullRepositories.join(', ') }));
   }
   lines.push('', ...(result.report ?? []).map((report) => report.message), result.error?.message ?? '');
-  const content = lines.join('\n');
-  const doc = await vscode.workspace.openTextDocument({ language: 'plaintext', content });
+  return lines.join('\n');
+}
+
+async function showResult(result: Result, choice: Action): Promise<void> {
+  const doc = await vscode.workspace.openTextDocument({ language: 'plaintext', content: formatReconcileResult(result, choice) });
   await vscode.window.showTextDocument(doc, { preview: true });
 }

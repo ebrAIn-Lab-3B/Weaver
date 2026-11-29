@@ -4,8 +4,9 @@ const vscode = require('vscode');
 const { defaultProcess, placeIssue } = require('@ebrain-lab/weaver-markdown');
 const { processStore } = require('../dist/processStore');
 const { OverviewView } = require('../dist/overviewView');
-const { runStatusChoiceFlow, sameStatusSnapshot } = require('../dist/reconcileMismatch');
+const { runStatusChoiceFlow, sameStatusSnapshot, formatReconcileResult } = require('../dist/reconcileMismatch');
 const { renderOverviewHtml } = require('../dist/overviewHtml');
+const { message } = require('../dist/locale');
 
 async function run() {
   try {
@@ -100,6 +101,18 @@ async function run() {
     const boardAction = { ...action, kind: 'board.status-choice' };
     await runStatusChoiceFlow({ ...flow, select: async () => boardChoice, plan: async () => ({ actions: [boardAction] }) });
     assert.deepEqual(calls, ['confirm', 'execute:approved-id', 'show']);
+    const resultText = formatReconcileResult({ actions: [{ ...action, outcome: 'done' }], recheck: { status: 'incomplete', resolved: [{ message: 'Old finding' }], remaining: [{ message: 'Remaining finding' }], unavailablePullRepositories: ['o/r'] } }, action);
+    assert(resultText.includes(message('ui.reconcile.recheck.incomplete')));
+    assert(resultText.includes('Old finding'));
+    assert(resultText.includes('Remaining finding'));
+    assert(resultText.includes('o/r'));
+    assert(!resultText.includes('"status":'));
+    const failedText = formatReconcileResult({ actions: [{ ...action, outcome: 'failed', message: 'verification failed' }], recheck: { status: 'unavailable' } }, action);
+    assert(failedText.includes(message('cli.outcome.failed')));
+    assert(failedText.includes('verification failed'));
+    assert(failedText.includes(message('ui.reconcile.recheck.unavailable')));
+    assert(formatReconcileResult({ actions: [] }, action).includes(message('ui.reconcile.changed')));
+    assert(formatReconcileResult({ actions: [] }, action).includes(message('ui.reconcile.recheck-none')));
     await fs.writeFile(process.env.WEAVER_AUTHOR_RESULT, JSON.stringify({ status: 'passed', vscode: vscode.version, case: 'overview rules and unavailable process (mock GitHub)' }));
   } catch (error) {
     await fs.writeFile(process.env.WEAVER_AUTHOR_RESULT, JSON.stringify({ status: 'failed', error: String(error.stack || error) }));

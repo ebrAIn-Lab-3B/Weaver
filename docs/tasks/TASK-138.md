@@ -24,6 +24,8 @@ Tracked in [Issue #427](https://github.com/ebrAIn-Lab-3B/Weaver/issues/427). Own
 
 ## Implementation and verification in progress
 
+The implementation is merged in [PR #432](https://github.com/ebrAIn-Lab-3B/Weaver/pull/432); live CLI verification was recorded in [PR #433](https://github.com/ebrAIn-Lab-3B/Weaver/pull/433). Neither PR closes the task Issue. Review the acceptance criteria and evidence below before closing the Issue or marking the task Verified.
+
 The shared reconciliation plan retains a repository-qualified finding identity on each action and reports shared-issue duplicates instead of silently dropping the additional finding. The status-choice action binds its approval to the selected Project, item, repository scope, Issue state and labels, board Status, options, effective rules and choice. It re-reads the workspace, setup, rules, Issue and selected Project before a write and verifies them again afterwards. The editor uses the same action and the CLI performs the same-scope reconciliation recheck.
 
 Controlled tests cover finding identity, different findings on the same Issue, cancellation, stale state, no-op repeat and a Project automation changing state after a label write. `npm run check`, the complete `npm test` suite, and the VS Code 1.148.0 reconciliation extension-host test were run locally. The host checks readable outcomes for incomplete and unavailable rechecks, failed actions and changed plans using mocked data; independent review has not been established. GitHub does not provide an atomic compare-and-set across these reads and the label mutation.

@@ -4,7 +4,7 @@ const vscode = require('vscode');
 const { defaultProcess, placeIssue } = require('@ebrain-lab/weaver-markdown');
 const { processStore } = require('../dist/processStore');
 const { OverviewView } = require('../dist/overviewView');
-const { runStatusChoiceFlow, sameStatusSnapshot, formatReconcileResult } = require('../dist/reconcileMismatch');
+const { runFindingActionFlow, runStatusChoiceFlow, sameStatusSnapshot, formatReconcileResult } = require('../dist/reconcileMismatch');
 const { renderOverviewHtml } = require('../dist/overviewHtml');
 const { message } = require('../dist/locale');
 
@@ -101,6 +101,14 @@ async function run() {
     const boardAction = { ...action, kind: 'board.status-choice' };
     await runStatusChoiceFlow({ ...flow, select: async () => boardChoice, plan: async () => ({ actions: [boardAction] }) });
     assert.deepEqual(calls, ['confirm', 'execute:approved-id', 'show']);
+    calls = [];
+    const closedAction = { ...action, id: 'closed-label-id', summary: 'Replace old status label', finding: { ...finding, kind: 'board-status-differs' } };
+    const direct = { actions: [closedAction], select: async () => undefined, confirm: async () => { calls.push('confirm'); return false; }, execute: async (chosen) => { calls.push(`execute:${chosen.id}`); return { actions: [{ ...chosen, outcome: 'done' }] }; }, show: async () => { calls.push('show'); } };
+    await runFindingActionFlow(direct);
+    assert.deepEqual(calls, ['confirm']);
+    calls = [];
+    await runFindingActionFlow({ ...direct, confirm: async () => { calls.push('confirm'); return true; } });
+    assert.deepEqual(calls, ['confirm', 'execute:closed-label-id', 'show']);
     const resultText = formatReconcileResult({ actions: [{ ...action, outcome: 'done' }], recheck: { status: 'incomplete', resolved: [{ message: 'Old finding' }], remaining: [{ message: 'Remaining finding' }], unavailablePullRepositories: ['o/r'] } }, action);
     assert(resultText.includes(message('ui.reconcile.recheck.incomplete')));
     assert(resultText.includes('Old finding'));

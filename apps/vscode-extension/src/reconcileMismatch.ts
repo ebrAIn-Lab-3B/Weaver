@@ -25,6 +25,19 @@ export function sameStatusSnapshot(before: StatusChoices, after: StatusChoices |
   return JSON.stringify(before) === JSON.stringify(after ?? null);
 }
 
+/** Offer exactly the actions associated with this finding and execute only a confirmed action. */
+export async function runFindingActionFlow(input: {
+  actions: Action[];
+  select(actions: Action[]): Promise<Action | undefined>;
+  confirm(action: Action): Promise<boolean>;
+  execute(action: Action): Promise<Result>;
+  show(result: Result, action: Action): Promise<void>;
+}): Promise<void> {
+  const action = input.actions.length === 1 ? input.actions[0] : await input.select(input.actions);
+  if (!action || !await input.confirm(action)) return;
+  await input.show(await input.execute(action), action);
+}
+
 /** Coordinates one selected status action; planning and approval never execute a write. */
 export async function runStatusChoiceFlow(input: {
   finding: Finding;
@@ -116,13 +129,16 @@ export async function reconcileMismatch(finding: Mismatch, project: { owner: str
     await onNoAction(reports.map((r) => r.message).join(' ') || message('ui.reconcile.changed'));
     return;
   }
-  const choice = actions.length === 1 ? actions[0] : (await vscode.window.showQuickPick(actions.map((action) => ({ label: action.summary, detail: action.reason, action }))))?.action;
-  if (!choice) return;
-  const approve = message('ui.reconcile.apply');
-  const confirmed = await vscode.window.showWarningMessage(message('ui.reconcile.confirm'), { modal: true, detail: `${choice.summary}\n\n${choice.reason}` }, approve);
-  if (confirmed !== approve) return;
-  const result = await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: message('ui.reconcile.running') }, () => command(['--approve', choice.id]));
-  await showResult(result, choice);
+  await runFindingActionFlow({
+    actions,
+    select: async (available) => (await vscode.window.showQuickPick(available.map((action) => ({ label: action.summary, detail: action.reason, action }))))?.action,
+    confirm: async (action) => {
+      const approve = message('ui.reconcile.apply');
+      return await vscode.window.showWarningMessage(message('ui.reconcile.confirm'), { modal: true, detail: `${action.summary}\n\n${action.reason}` }, approve) === approve;
+    },
+    execute: async (action) => await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: message('ui.reconcile.running') }, () => command(['--approve', action.id])),
+    show: showResult,
+  });
 }
 
 export function formatReconcileResult(result: Result, choice: Action): string {

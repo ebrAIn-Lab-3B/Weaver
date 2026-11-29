@@ -133,6 +133,14 @@ export async function addExistingIssueLabel(token: string, issueUrl: string, lab
   if (!response.ok) throw new NoticeError({ code: 'github.err.http', args: { status: response.status } });
 }
 
+/** Replace the observed labels without changing Issue state or Project fields. */
+export async function replaceIssueLabels(token: string, issueUrl: string, labels: readonly string[], fetchFn: FetchFn = fetch): Promise<void> {
+  const ref = parseIssueUrl(issueUrl);
+  if (!ref) throw new NoticeError({ code: 'github.err.not-issue-url' });
+  const response = await rest({ token, fetchFn }, 'PUT', `/repos/${ref.owner}/${ref.repo}/issues/${ref.number}/labels`, { labels });
+  if (!response.ok) throw new NoticeError({ code: 'github.err.http', args: { status: response.status } });
+}
+
 /**
  * Applies a move plan to GitHub: labels, Issue state, then the board Status.
  * Stops at the first failure and reports the steps that ran. Callers must have

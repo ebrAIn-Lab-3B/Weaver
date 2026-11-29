@@ -526,7 +526,7 @@ export async function run(argv: readonly string[], deps: Deps): Promise<number> 
   };
   const evidenceFor = (repository: string) => {
     const found = processes.get(repository.toLowerCase());
-    return found?.file === 'read' ? found.process.evidence : undefined;
+    return found && found.file !== 'failed' && !found.issues.some((issue) => issue.severity === 'error') ? found.process.evidence : undefined;
   };
   const contractFor = (repository: string) => {
     const found = processes.get(repository.toLowerCase());
@@ -577,10 +577,19 @@ export async function run(argv: readonly string[], deps: Deps): Promise<number> 
         const latest = loadWorkspace(await deps.files(root)).artifacts.find((artifact) => artifact.kind === 'task' && artifact.path === taskPath);
         return latest?.kind === 'task' ? latest.issue : undefined;
       },
+      freshTaskException: async (taskPath) => {
+        const latest = loadWorkspace(await deps.files(root)).artifacts.find((artifact) => artifact.kind === 'task' && artifact.path === taskPath);
+        return latest?.kind === 'task' ? { issue: latest.issue, evidenceException: latest.evidenceException } : undefined;
+      },
       freshRulesFor: async (repository) => {
         const [fresh] = await readProcesses(token, [repository], locale, deps.fetch as unknown as FetchFn | undefined, setup.guideline);
         if (!fresh || fresh.file === 'failed' || fresh.issues.some((issue) => issue.severity === 'error')) return undefined;
         return fresh.process.columns;
+      },
+      freshEvidenceFor: async (repository) => {
+        const [fresh] = await readProcesses(token, [repository], locale, deps.fetch as unknown as FetchFn | undefined, setup.guideline);
+        if (!fresh || fresh.file === 'failed' || fresh.issues.some((issue) => issue.severity === 'error')) return undefined;
+        return fresh.process.evidence;
       },
       idleDaysFor,
       evidenceFor,

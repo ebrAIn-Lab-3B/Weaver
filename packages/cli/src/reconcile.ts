@@ -15,9 +15,11 @@ import {
   planMove,
   Mismatch,
   KANBAN_COLUMNS,
+  statusResolutionChoices,
+  type KanbanColumn,
   PROJECT_STATUS_FOR_COLUMN,
 } from '@ebrain-lab/weaver-markdown';
-import { addIssueComment, hasIssueComment, fetchIssue, readProject, setProjectField, NoticeError, type Fetch, type FetchFn, type ProjectCard } from '@ebrain-lab/weaver-github';
+import { addExistingIssueLabel, existingRepositoryLabel, addIssueComment, hasIssueComment, fetchIssue, readProject, setProjectField, NoticeError, type Fetch, type FetchFn, type ProjectCard } from '@ebrain-lab/weaver-github';
 import { attribution, PlannedAction, ReportItem } from './actions';
 import { cardNotices } from './cards';
 import { FilesContext, planDraftTask, planLinkIssue } from './reconcileFiles';
@@ -57,8 +59,11 @@ export interface ReconcileInput {
   freshRulesFor?: (repository: string) => Promise<ColumnRules | undefined>;
   /** Check that the selected Project and repository scope have not changed. */
   freshSetupMatches?: () => Promise<boolean>;
+  /** Re-read the workspace before status decisions, refusing invalid or inaccessible artifacts. */
+  freshWorkspaceComplete?: () => Promise<boolean>;
   /** Re-read the task file link before adding an Issue to the selected Project. */
   freshTaskIssue?: (path: string) => Promise<string | undefined>;
+  choice?: { issueUrl: string; column: KanbanColumn };
   now: Date;
   fetch?: Fetch;
   fetchFn?: FetchFn;
@@ -120,7 +125,7 @@ export async function planReconcile(input: ReconcileInput): Promise<ReconcilePla
     switch (m.kind) {
       case 'issue-not-on-project': {
         const key = normalizeIssueUrl(m.url ?? '');
-        if (plannedProjectAdds.has(key)) break;
+        if (plannedProjectAdds.has(key)) { reports.push(item('report', false)); break; }
         plannedProjectAdds.add(key);
         const observed = await fetchIssue(input.token, m.url ?? '', input.fetchFn);
         if (!observed.ok) {
@@ -259,7 +264,45 @@ export async function planReconcile(input: ReconcileInput): Promise<ReconcilePla
       }
       case 'card-file-unknown':
       case 'issue-project-unknown':
-      case 'status-source-needs-decision':
+        reports.push(item('report', false));
+        break;
+      case 'status-source-needs-decision': {
+        const card = byUrl.get(normalizeIssueUrl(m.url ?? ''));
+        const rules = card && input.rulesFor?.(card.repository);
+        const selected = card && input.choice && normalizeIssueUrl(input.choice.issueUrl) === normalizeIssueUrl(card.url) ? input.choice.column : undefined;
+        const options = card && rules ? statusResolutionChoices({ rules, state: card.state, labels: card.labels, boardStatus: card.boardStatus, boardStatusRead: card.boardStatusRead === true, statusOptions: input.statusOptions, workspaceComplete: input.workspaceComplete === true, projectMembershipComplete: input.projectMembershipComplete === true, projectItemKnown: Boolean(card.projectItemId) }) : [];
+        const chosen = options.find((option) => option.column === selected && (option.availability === 'label-only' || option.availability === 'board-only'));
+        if (!card || !rules || !chosen || !chosen.projectStatus || (chosen.availability === 'label-only' && !chosen.label) || !card.projectItemId) { reports.push(item('report', false)); break; }
+        const issueUrl = card.url, itemId = card.projectItemId, label = chosen.label, boardOnly = chosen.availability === 'board-only', targetStatus = chosen.projectStatus;
+        if (!boardOnly && !await existingRepositoryLabel(input.token, issueUrl, label!, input.fetchFn)) {
+          reports.push({ ...item('report', false), message: formatNotice({ code: 'cli.reconcile.label-unavailable', args: { label: label!, repository: card.repository } }, locale) });
+          break;
+        }
+        const expectedLabels = [...card.labels].sort();
+        const snapshot = JSON.stringify([input.project.owner, input.project.number, repositoryScope, issueUrl, itemId, card.state, expectedLabels, card.boardStatus ?? null, input.statusOptions, rules, selected]);
+        actions.push({
+          kind: boardOnly ? 'board.status-choice' : 'issue.label', target: `${card.repository}#${card.number}`,
+          summary: boardOnly ? { code: 'cli.reconcile.choose-board', args: { ref: `${card.repository}#${card.number}`, owner: input.project.owner, project: input.project.number, before: card.boardStatus ?? '—', status: targetStatus, column: selected! } } : { code: 'cli.reconcile.choose-label', args: { ref: `${card.repository}#${card.number}`, label: label!, column: selected!, board: card.boardStatus ?? '—' } },
+          reason: { code: boardOnly ? 'cli.reconcile.choose-board-reason' : 'cli.reconcile.choose-label-reason' }, fingerprint: snapshot,
+          run: async () => {
+            if (!await input.freshSetupMatches?.() || !await input.freshWorkspaceComplete?.()) throw new NoticeError({ code: 'cli.reconcile.stale' });
+            const freshRules = await input.freshRulesFor?.(card.repository);
+            if (!freshRules || JSON.stringify(freshRules) !== JSON.stringify(rules)) throw new NoticeError({ code: 'cli.reconcile.stale' });
+            const [project, issue] = await Promise.all([readProject(input.token, input.project, [card.repository], input.fetch), fetchIssue(input.token, issueUrl, input.fetchFn)]);
+            if (!project.ok || !issue.ok || project.read.membershipComplete !== true || JSON.stringify(project.read.statusOptions ?? null) !== JSON.stringify(input.statusOptions ?? null)) throw new NoticeError({ code: 'cli.reconcile.stale' });
+            const fresh = project.read.cards.find((item) => normalizeIssueUrl(item.url) === normalizeIssueUrl(issueUrl));
+            if (!fresh || fresh.projectItemId !== itemId || fresh.boardStatusRead !== true || fresh.boardStatus !== card.boardStatus || fresh.state !== card.state || issue.issue.state !== card.state || JSON.stringify([...fresh.labels].sort()) !== JSON.stringify(expectedLabels) || JSON.stringify([...issue.issue.labels].sort()) !== JSON.stringify(expectedLabels)) throw new NoticeError({ code: 'cli.reconcile.stale' });
+            if (!boardOnly && !await existingRepositoryLabel(input.token, issueUrl, label!, input.fetchFn)) throw new NoticeError({ code: 'cli.reconcile.stale' });
+            if (boardOnly) await setProjectField(input.token, input.project, itemId, 'Status', targetStatus, input.fetch);
+            else await addExistingIssueLabel(input.token, issueUrl, label!, input.fetchFn);
+            const [afterProject, afterIssue, afterRules] = await Promise.all([readProject(input.token, input.project, [card.repository], input.fetch), fetchIssue(input.token, issueUrl, input.fetchFn), input.freshRulesFor?.(card.repository)]);
+            const after = afterProject.ok ? afterProject.read.cards.find((item) => normalizeIssueUrl(item.url) === normalizeIssueUrl(issueUrl)) : undefined;
+            const expected = boardOnly ? expectedLabels : [...expectedLabels, label!].sort();
+            if (!await input.freshSetupMatches?.() || !afterProject.ok || afterProject.read.membershipComplete !== true || JSON.stringify(afterProject.read.statusOptions ?? null) !== JSON.stringify(input.statusOptions ?? null) || !afterIssue.ok || !after || after.projectItemId !== itemId || after.boardStatusRead !== true || after.boardStatus !== (boardOnly ? targetStatus : card.boardStatus) || after.state !== card.state || afterIssue.issue.state !== card.state || JSON.stringify([...after.labels].sort()) !== JSON.stringify(expected) || JSON.stringify([...afterIssue.issue.labels].sort()) !== JSON.stringify(expected) || JSON.stringify(afterRules) !== JSON.stringify(rules)) throw new NoticeError({ code: 'cli.reconcile.verify-failed' });
+          },
+        });
+        break;
+      }
       case 'board-status-unread':
       case 'pulls-incomplete':
       case 'projection-unmapped':

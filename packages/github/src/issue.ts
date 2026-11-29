@@ -113,6 +113,26 @@ async function graphql<T>({ token, fetchFn }: Ctx, query: string, variables: Rec
 const PROJECT_ITEMS = `query($o:String!,$r:String!,$n:Int!){repository(owner:$o,name:$r){issue(number:$n){projectItems(first:10){nodes{id project{id title field(name:"Status"){... on ProjectV2SingleSelectField{id options{id name}}}}}}}}}`;
 const SET_STATUS = `mutation($p:ID!,$i:ID!,$f:ID!,$o:String!){updateProjectV2ItemFieldValue(input:{projectId:$p,itemId:$i,fieldId:$f,value:{singleSelectOptionId:$o}}){projectV2Item{id}}}`;
 
+/** Confirm that the exact configured label is readable without creating it. */
+export async function existingRepositoryLabel(token: string, issueUrl: string, label: string, fetchFn: FetchFn = fetch): Promise<boolean> {
+  const ref = parseIssueUrl(issueUrl);
+  if (!ref || !label) return false;
+  try {
+    const response = await rest({ token, fetchFn }, 'GET', `/repos/${ref.owner}/${ref.repo}/labels/${encodeURIComponent(label)}`);
+    if (!response.ok) return false;
+    const body = await response.json() as { name?: unknown; archived_at?: unknown };
+    return body.name === label && body.archived_at === null;
+  } catch { return false; }
+}
+
+/** Add an existing label without changing Issue state or any Project. */
+export async function addExistingIssueLabel(token: string, issueUrl: string, label: string, fetchFn: FetchFn = fetch): Promise<void> {
+  const ref = parseIssueUrl(issueUrl);
+  if (!ref) throw new NoticeError({ code: 'github.err.not-issue-url' });
+  const response = await rest({ token, fetchFn }, 'POST', `/repos/${ref.owner}/${ref.repo}/issues/${ref.number}/labels`, { labels: [label] });
+  if (!response.ok) throw new NoticeError({ code: 'github.err.http', args: { status: response.status } });
+}
+
 /**
  * Applies a move plan to GitHub: labels, Issue state, then the board Status.
  * Stops at the first failure and reports the steps that ran. Callers must have

@@ -4,7 +4,9 @@ const vscode = require('vscode');
 const { defaultProcess, placeIssue } = require('@ebrain-lab/weaver-markdown');
 const { processStore } = require('../dist/processStore');
 const { OverviewView } = require('../dist/overviewView');
+const { runStatusChoiceFlow, sameStatusSnapshot, formatReconcileResult } = require('../dist/reconcileMismatch');
 const { renderOverviewHtml } = require('../dist/overviewHtml');
+const { message } = require('../dist/locale');
 
 async function run() {
   try {
@@ -64,6 +66,53 @@ async function run() {
     await view.guideMismatch({ ...incomplete, kind: 'board-status-differs' }, 'Review completion evidence');
     assert.equal(options.length, 3);
     assert(options[0].detail.includes('Review completion evidence'));
+    const snapshot = { issueUrl: 'https://github.com/o/r/issues/1', state: 'open', labels: [], boardStatus: 'Queue', source: 'labels', options: [] };
+    assert.equal(sameStatusSnapshot(snapshot, { ...snapshot }), true);
+    assert.equal(sameStatusSnapshot(snapshot, { ...snapshot, boardStatus: 'Working' }), false);
+    assert.equal(sameStatusSnapshot(snapshot, { ...snapshot, labels: ['changed'] }), false);
+    assert.equal(sameStatusSnapshot(snapshot, undefined), false);
+    const selectedStatus = { column: 'Backlog', label: 'custom:queue', projectStatus: 'Queue', issueState: 'open', availability: 'label-only', reason: 'ready' };
+    const finding = { kind: 'status-source-needs-decision', subject: '#1', url: 'https://github.com/o/r/issues/1' };
+    const action = { id: 'approved-id', kind: 'issue.label', summary: 'Add custom:queue', reason: 'Missing status', finding };
+    let calls = [];
+    const flow = {
+      finding,
+      select: async () => selectedStatus,
+      manual: async () => { calls.push('manual'); },
+      plan: async () => { calls.push('plan'); return { actions: [action] }; },
+      confirm: async () => { calls.push('confirm'); return true; },
+      execute: async (_choice, approved) => { calls.push(`execute:${approved.id}`); return { actions: [{ ...approved, outcome: 'done' }] }; },
+      show: async () => { calls.push('show'); },
+      error: async () => { calls.push('error'); },
+    };
+    await runStatusChoiceFlow({ ...flow, select: async () => undefined });
+    assert.deepEqual(calls, []);
+    await runStatusChoiceFlow({ ...flow, confirm: async () => false });
+    assert.deepEqual(calls, ['plan']); calls = [];
+    await runStatusChoiceFlow({ ...flow, select: async () => ({ ...selectedStatus, availability: 'manual', reason: 'closed' }) });
+    assert.deepEqual(calls, ['manual']); calls = [];
+    await runStatusChoiceFlow({ ...flow, plan: async () => ({ actions: [{ ...action, finding: { ...finding, url: 'https://github.com/o/r/issues/2' } }] }) });
+    assert.deepEqual(calls, ['error']); calls = [];
+    await runStatusChoiceFlow({ ...flow, plan: async () => ({ actions: [{ ...action, kind: 'board.status-choice' }] }) });
+    assert.deepEqual(calls, ['error']); calls = [];
+    await runStatusChoiceFlow(flow);
+    assert.deepEqual(calls, ['plan', 'confirm', 'execute:approved-id', 'show']); calls = [];
+    const boardChoice = { ...selectedStatus, availability: 'board-only' };
+    const boardAction = { ...action, kind: 'board.status-choice' };
+    await runStatusChoiceFlow({ ...flow, select: async () => boardChoice, plan: async () => ({ actions: [boardAction] }) });
+    assert.deepEqual(calls, ['confirm', 'execute:approved-id', 'show']);
+    const resultText = formatReconcileResult({ actions: [{ ...action, outcome: 'done' }], recheck: { status: 'incomplete', resolved: [{ message: 'Old finding' }], remaining: [{ message: 'Remaining finding' }], unavailablePullRepositories: ['o/r'] } }, action);
+    assert(resultText.includes(message('ui.reconcile.recheck.incomplete')));
+    assert(resultText.includes('Old finding'));
+    assert(resultText.includes('Remaining finding'));
+    assert(resultText.includes('o/r'));
+    assert(!resultText.includes('"status":'));
+    const failedText = formatReconcileResult({ actions: [{ ...action, outcome: 'failed', message: 'verification failed' }], recheck: { status: 'unavailable' } }, action);
+    assert(failedText.includes(message('cli.outcome.failed')));
+    assert(failedText.includes('verification failed'));
+    assert(failedText.includes(message('ui.reconcile.recheck.unavailable')));
+    assert(formatReconcileResult({ actions: [] }, action).includes(message('ui.reconcile.changed')));
+    assert(formatReconcileResult({ actions: [] }, action).includes(message('ui.reconcile.recheck-none')));
     await fs.writeFile(process.env.WEAVER_AUTHOR_RESULT, JSON.stringify({ status: 'passed', vscode: vscode.version, case: 'overview rules and unavailable process (mock GitHub)' }));
   } catch (error) {
     await fs.writeFile(process.env.WEAVER_AUTHOR_RESULT, JSON.stringify({ status: 'failed', error: String(error.stack || error) }));

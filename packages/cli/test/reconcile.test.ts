@@ -47,6 +47,7 @@ function rest(comments: unknown = [], status = 200) {
   const fetchFn = (async (url: string, init?: { method?: string; body?: string }) => {
     calls.push({ method: init?.method ?? 'GET', url, ...(init?.body ? { body: JSON.parse(init.body) } : {}) });
     const ok = status < 400;
+    if (url.includes('/labels/') && (init?.method ?? 'GET') === 'GET') return { ok, status, json: async () => ({ name: decodeURIComponent(url.split('/').pop()!), archived_at: null }) };
     const issue = /\/repos\/([^/]+)\/([^/]+)\/issues\/(\d+)$/.exec(url);
     return { ok, status, json: async () => (url.includes('/comments') && (init?.method ?? 'GET') === 'GET' ? comments : { number: issue ? Number(issue[3]) : 20, title: 'Issue', html_url: issue ? `https://github.com/${issue[1]}/${issue[2]}/issues/${issue[3]}` : url, state: 'open', labels: [], assignees: [] }) };
   }) as unknown as FetchFn;
@@ -65,6 +66,7 @@ const input = (overrides: Partial<ReconcileInput> = {}): ReconcileInput => ({
   pulls: [pull()],
   now: new Date('2026-11-01T00:00:00Z'),
   freshSetupMatches: async () => true,
+  freshWorkspaceComplete: async () => true,
   fetchFn: rest().fetchFn,
   ...overrides,
 });
@@ -90,6 +92,95 @@ describe('planReconcile', () => {
     expect(status?.finding).toMatchObject({ kind: 'board-status-differs', url: url(10) });
     expect(comment?.finding).toMatchObject({ kind: 'merged-pr-not-linked', url: pull().url });
     expect(status?.finding).not.toEqual(comment?.finding);
+  });
+
+  it('offers a selected missing-label repair only for the exact eligible finding', async () => {
+    const rules = defaultProcess().columns;
+    const item = card(10, { labels: ['task'], state: 'open', boardStatus: 'Todo', boardStatusRead: true, projectItemId: 'selected-item', placement: placeIssue({ state: 'open', labels: ['task'] }, rules) });
+    const common = { artifacts: quiet, cards: [item], pulls: [], workspaceComplete: true, projectMembershipComplete: true, rulesFor: () => rules, freshRulesFor: async () => rules, statusOptions: ['Todo', 'In Progress', 'Done'] };
+    const none = await planReconcile(input(common));
+    expect(none.actions.filter((a) => a.kind === 'issue.label')).toEqual([]);
+    const selected = await planReconcile(input({ ...common, choice: { issueUrl: url(10), column: 'Backlog' } }));
+    expect(selected.actions.filter((a) => a.kind === 'issue.label')).toHaveLength(1);
+    expect(selected.actions.find((a) => a.kind === 'issue.label')?.finding).toMatchObject({ kind: 'status-source-needs-decision', url: url(10) });
+    const unavailableLabel = await planReconcile(input({ ...common, choice: { issueUrl: url(10), column: 'Backlog' }, fetchFn: rest([], 404).fetchFn }));
+    expect(unavailableLabel.actions.filter((a) => a.kind === 'issue.label')).toEqual([]);
+    expect(unavailableLabel.reports.find((r) => r.kind === 'status-source-needs-decision')?.message).toContain('could not be confirmed');
+    const incompleteLabel = (async () => ({ ok: true, status: 200, json: async () => ({ name: 'status:backlog' }) })) as unknown as FetchFn;
+    const noArchiveState = await planReconcile(input({ ...common, choice: { issueUrl: url(10), column: 'Backlog' }, fetchFn: incompleteLabel }));
+    expect(noArchiveState.actions.filter((a) => a.kind === 'issue.label')).toEqual([]);
+    const unreadWorkspace = await planReconcile(input({ ...common, workspaceComplete: false, choice: { issueUrl: url(10), column: 'Backlog' } }));
+    expect(unreadWorkspace.actions.filter((a) => a.kind === 'issue.label')).toEqual([]);
+    expect(unreadWorkspace.reports).toContainEqual(expect.objectContaining({ kind: 'workspace-invalid' }));
+    const unknownCardFile = await planReconcile(input({ ...common, artifacts: quiet.filter((artifact) => artifact.kind !== 'task'), workspaceComplete: false, choice: { issueUrl: url(10), column: 'Backlog' } }));
+    expect(unknownCardFile.reports).toContainEqual(expect.objectContaining({ kind: 'card-file-unknown', url: url(10) }));
+    expect(unknownCardFile.reports).toContainEqual(expect.objectContaining({ kind: 'status-source-needs-decision', url: url(10) }));
+    expect(unknownCardFile.actions.filter((a) => a.kind === 'issue.label')).toEqual([]);
+    const unreadMembership = await planReconcile(input({ ...common, projectMembershipComplete: false, choice: { issueUrl: url(10), column: 'Backlog' } }));
+    expect(unreadMembership.actions.filter((a) => a.kind === 'issue.label')).toEqual([]);
+    for (const choice of [{ issueUrl: url(11), column: 'Backlog' as const }, { issueUrl: url(10), column: 'In progress' as const }, { issueUrl: url(10), column: 'Verified' as const }]) {
+      const plan = await planReconcile(input({ ...common, choice }));
+      expect(plan.actions.filter((a) => a.kind === 'issue.label')).toEqual([]);
+    }
+  });
+
+  it('checks fresh Issue and selected Project before an approved label-only write and verifies it', async () => {
+    const rules = defaultProcess().columns;
+    let labels = ['task'];
+    let board = 'Todo';
+    let writes = 0;
+    let driftAfterWrite = false;
+    const fetch = (async (_url: string, init: { body: string }) => {
+      const request = JSON.parse(init.body);
+      if (!request.query.includes('items(first:100')) throw new Error('unexpected Project mutation');
+      return { ok: true, status: 200, json: async () => ({ data: { repositoryOwner: { projectV2: { title: 'Selected', field: { options: [{ name: 'Todo' }, { name: 'In Progress' }, { name: 'Done' }] }, items: { pageInfo: { hasNextPage: false, endCursor: null }, nodes: [{ id: 'selected-item', fieldValueByName: { name: board }, content: { __typename: 'Issue', repository: { nameWithOwner: 'me/Weaver' }, number: 10, title: 'Card', url: url(10), state: 'OPEN', labels: { nodes: labels.map((name) => ({ name })), pageInfo: { hasNextPage: false } }, assignees: { nodes: [], pageInfo: { hasNextPage: false } } } }] } } } } }) };
+    }) as unknown as NonNullable<ReconcileInput['fetch']>;
+    const fetchFn = (async (address: string, init?: { method?: string; body?: string }) => {
+      if (init?.method === 'POST') { writes++; labels = [...labels, ...JSON.parse(init.body!).labels]; if (driftAfterWrite) board = 'In Progress'; return { ok: true, status: 200, json: async () => [] }; }
+      if (address.includes('/labels/')) return { ok: true, status: 200, json: async () => ({ name: decodeURIComponent(address.split('/').pop()!), archived_at: null }) };
+      return { ok: true, status: 200, json: async () => ({ number: 10, title: 'Card', html_url: url(10), state: 'open', labels, assignees: [] }) };
+    }) as unknown as FetchFn;
+    const snapshot = card(10, { labels: ['task'], boardStatus: 'Todo', boardStatusRead: true, projectItemId: 'selected-item', placement: placeIssue({ state: 'open', labels: ['task'] }, rules) });
+    const makePlan = () => planReconcile(input({ artifacts: quiet, cards: [snapshot], pulls: [], workspaceComplete: true, projectMembershipComplete: true, rulesFor: () => rules, freshRulesFor: async () => rules, statusOptions: ['Todo', 'In Progress', 'Done'], choice: { issueUrl: url(10), column: 'Backlog' }, fetch, fetchFn }));
+    const action = (await makePlan()).actions.find((a) => a.kind === 'issue.label')!;
+    const declined = await executeActions([action], { locale: 'en', approved: new Set(), interactive: true, ask: async () => false, log: { append: async () => {} }, actor: 'test', now: () => new Date(), note: () => {} });
+    expect(declined[0].outcome).toBe('declined'); expect(writes).toBe(0);
+    board = 'In Progress';
+    await expect(action.run()).rejects.toThrow(); expect(writes).toBe(0);
+    board = 'Todo';
+    await action.run();
+    expect(writes).toBe(1); expect(labels).toEqual(['task', 'status:backlog']);
+    await expect(action.run()).rejects.toThrow(); expect(writes).toBe(1);
+    labels = ['task']; driftAfterWrite = true;
+    await expect(action.run()).rejects.toThrow(); expect(writes).toBe(2);
+  });
+
+  it('sets only a selected board-sourced missing status and detects automation drift', async () => {
+    const rules = { ...defaultProcess().columns, source: 'board-status' as const, board: { Queue: 'Backlog' as const, Working: 'In progress' as const } };
+    let board: string | undefined;
+    let issueState = 'open';
+    let driftAfterWrite = false;
+    let mutations = 0;
+    const options = ['Queue', 'Working'];
+    const fetch = (async (_url: string, init: { body: string }) => {
+      const request = JSON.parse(init.body);
+      if (request.query.includes('items(first:100')) return { ok: true, status: 200, json: async () => ({ data: { repositoryOwner: { projectV2: { title: 'Selected', field: { options: options.map((name) => ({ name })) }, items: { pageInfo: { hasNextPage: false, endCursor: null }, nodes: [{ id: 'selected-item', fieldValueByName: board ? { name: board } : null, content: { __typename: 'Issue', repository: { nameWithOwner: 'me/Weaver' }, number: 10, title: 'Card', url: url(10), state: issueState.toUpperCase(), labels: { nodes: [{ name: 'task' }], pageInfo: { hasNextPage: false } }, assignees: { nodes: [], pageInfo: { hasNextPage: false } } } }] } } } } }) };
+      if (request.query.includes('field(name:$f)')) return { ok: true, status: 200, json: async () => ({ data: { repositoryOwner: { projectV2: { id: 'PROJECT', field: { id: 'FIELD', options: [{ id: 'OPTION', name: 'Queue' }] } } } } }) };
+      mutations++; expect(request.variables).toMatchObject({ p: 'PROJECT', i: 'selected-item', o: 'OPTION' }); board = 'Queue'; if (driftAfterWrite) issueState = 'closed';
+      return { ok: true, status: 200, json: async () => ({ data: { updateProjectV2ItemFieldValue: { projectV2Item: { id: 'selected-item' } } } }) };
+    }) as unknown as NonNullable<ReconcileInput['fetch']>;
+    const fetchFn = (async (_url: string, init?: { method?: string }) => {
+      if (init?.method) throw new Error('unexpected Issue mutation');
+      return { ok: true, status: 200, json: async () => ({ number: 10, title: 'Card', html_url: url(10), state: issueState, labels: ['task'], assignees: [] }) };
+    }) as unknown as FetchFn;
+    const snapshot = card(10, { labels: ['task'], boardStatusRead: true, projectItemId: 'selected-item', placement: placeIssue({ state: 'open', labels: ['task'] }, rules) });
+    const common = { artifacts: quiet, cards: [snapshot], pulls: [], workspaceComplete: true, projectMembershipComplete: true, rulesFor: () => rules, freshRulesFor: async () => rules, statusOptions: options, choice: { issueUrl: url(10), column: 'Backlog' as const }, fetch, fetchFn };
+    const action = (await planReconcile(input(common))).actions.find((a) => a.kind === 'board.status-choice');
+    expect(action).toBeDefined();
+    await action!.run(); expect(board).toBe('Queue'); expect(mutations).toBe(1); expect(issueState).toBe('open');
+    await expect(action!.run()).rejects.toThrow(); expect(mutations).toBe(1);
+    board = undefined; driftAfterWrite = true;
+    await expect(action!.run()).rejects.toThrow(); expect(mutations).toBe(2); expect(issueState).toBe('closed');
   });
 
   it('never plans to close an Issue, commit, or move a card to Verified that is still open', async () => {

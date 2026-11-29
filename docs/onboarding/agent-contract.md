@@ -314,6 +314,8 @@ Check runs and commit status contexts are distinct GitHub sources. `checks: none
 
 If an Issue timeline identifies several PRs but an individual PR cannot be read, `observation.pulls` has `status: partial`, retains the readable PRs and names each inaccessible PR with its error. A partial result does not establish that another PR is absent or non-closing. The CLI's existing Verified-move guard continues to refuse incomplete evidence unless the configured policy honors an explicit exception.
 
+`context.statusChoices` describes configured status choices and their availability. `weaver reconcile --choice <Issue URL> --to <column>` plans the selected choice without writing; `--approve <id>` applies only an approved plan. Currently an open Issue with no authoritative status label can receive the selected existing label only when its projection already equals the selected Project's observed Status and the complete workspace and Project were read. The configured label must be confirmed as an existing active repository label when planning and again before writing. For a board-sourced open Issue with an unset Status and a unique configured option, a confirmed choice can instead set only the selected Project Status; Project automation may still change the Issue. Both paths re-read the Issue and Project and detect side effects. Other choices, including closed Issues and board-ahead conflicts, remain manual or unavailable. A re-read before a write and a separate recheck after it do not make GitHub mutations atomic.
+
 The reconcile result includes `context` with the selected Project, the actual Status options when readable, incomplete pull-reference repositories, and each repository's effective rules and source. An unavailable source is not a confirmed absence. Each status action names its Project and before/after values; approval is bound to the Project, repository scope, observed item, labels, state, options and rules. Weaver re-reads before and after the selected Project write. Following an attempted write, `recheck` reports the same scope again, resolved findings, remaining warnings and incomplete reads. A failed or incomplete recheck returns overall `status: incomplete` and exit code 1 while preserving individual action outcomes; refresh before retrying. GitHub does not provide atomic compare-and-set for this field, so a concurrent update between the final read and mutation remains possible.
 
 The two file fixes use the same separate worktree as `task create`, so your checkout and the default branch stay untouched. A **task file without an Issue** can be linked by pull request when exactly one matching card exists on the Project. Otherwise it is reported for investigation: the Project alone cannot rule out an existing Issue elsewhere, so reconcile does not create one. A **card without a task file** gets a pull request that drafts the task file from the Issue and lists it under its requirement, but only when the Issue's title or body names a `REQ-###` that belongs to the same repository; otherwise it stays a report. The owner and criteria of a draft are guesses for the reviewer to check. A fix whose pull request is already open is not offered again. It is a dry run unless `--apply` or `--approve` is given.
@@ -328,6 +330,11 @@ The two file fixes use the same separate worktree as `task create`, so your chec
   "context": {
     "project": {"owner": "me", "number": 1},
     "statusOptions": null,
+    "statusChoices": [{
+      "issueUrl": "https://github.com/me/Weaver/issues/10",
+      "state": "open", "labels": ["status:in-progress"], "boardStatus": "Todo", "source": "labels",
+      "options": [{"column": "Backlog", "label": "status:backlog", "projectStatus": "Todo", "issueState": "open", "availability": "unavailable", "reason": "unread"}]
+    }],
     "incompletePullRepositories": [],
     "repositories": [{
       "repository": "me/Weaver", "file": "missing", "columnsSource": "default", "issues": [],

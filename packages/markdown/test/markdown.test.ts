@@ -150,6 +150,8 @@ describe('this repository', () => {
     const files = walk(join(root, 'docs')).map((file) => ({
       path: relative(root, file).replace(/\\/g, '/'),
       text: readFileSync(file, 'utf8'),
+      repository: 'ebrAIn-Lab-3B/Weaver',
+      repositoryServer: 'github.com',
     }));
     const { artifacts, issues } = loadWorkspace(files);
     expect(issues.filter((i) => i.severity === 'error')).toEqual([]);

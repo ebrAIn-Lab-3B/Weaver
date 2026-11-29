@@ -32,6 +32,7 @@ Requirement and task intent and evidence live in repository artifacts; the autho
 ## Tasks
 
 - `TASK-138` Plan safe resolutions for individual findings — [GitHub Issue #427](https://github.com/ebrAIn-Lab-3B/Weaver/issues/427)
+- `TASK-139` Provide explicit status resolution choices — [GitHub Issue #429](https://github.com/ebrAIn-Lab-3B/Weaver/issues/429)
 
 Tasks will be registered through the Weaver task workflow after this requirement is on the default branch.
 

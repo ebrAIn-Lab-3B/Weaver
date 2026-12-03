@@ -21,7 +21,7 @@ Pick the line that is yours. Each list is in the order to read.
 1. Install the extension and open the Overview: [Getting started](docs/onboarding/getting-started.md). The extension file and the `weaver` tool are on the [latest Release](https://github.com/ebrAIn-Lab-3B/Weaver/releases).
 2. Point it at your own GitHub Project: [Register your own Project](docs/onboarding/register-your-project.md).
 3. Say how a repository tracks its work: [Configure how your repository tracks its work](docs/onboarding/configure-your-process.md).
-4. If your organization has a way of working it follows: [Work under an operating guideline](docs/onboarding/operating-guidelines.md).
+4. Set up an organization policy with [weaver-policy-skeleton](https://github.com/ebrAIn-Lab-3B/weaver-policy-skeleton), then [work under an operating guideline](docs/onboarding/operating-guidelines.md).
 5. Follow one piece of work from its start to its end: [Finish one piece of work with Weaver](docs/onboarding/dogfooding-round-2.md) ([한국어](docs/onboarding/dogfooding-round-2.ko.md)).
 
 **I run an agent on a Kanban**
@@ -35,7 +35,6 @@ Pick the line that is yours. Each list is in the order to read.
 3. Read [REQ-001, Weaver self-hosting](docs/requirements/REQ-001-weaver-self-hosting.md), then the [Verification v0.1](docs/product/verification-v0.1.md).
 4. Read the architecture: [Monorepo Structure](docs/architecture/monorepo-structure.md), [GitHub Issues Integration](docs/architecture/github-issues-integration.md), and [Repository Connection and Kanban v0.1](docs/architecture/repository-connection-and-kanban-v0.1.md).
 5. Check the open Issues and the Project before creating new work.
-6. For one organization's procedure, as an example and not as a starting point: the [PALab Development Bootstrap](docs/onboarding/palab-development-bootstrap.md).
 
 ## Where to read the documents
 

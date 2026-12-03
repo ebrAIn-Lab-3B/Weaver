@@ -1,21 +1,27 @@
 # Work under an operating guideline
 
-An organization usually has a way of working: how it names the steps from an idea to code, how it runs agents, what it checks. This page is for the person who sets that up for an organization, and for the teammates who work under it. It follows [DEC-019](../decisions/DEC-019-operating-guidelines-by-reference.md).
+An organization usually has a way of working: how it names the steps from an idea to code, how it runs agents, what it checks. This page is for the person who sets that up for an organization, and for the teammates who work under it. It follows [DEC-019](../decisions/DEC-019-operating-guidelines-by-reference.md). To create an organization-owned policy, start with [weaver-policy-skeleton](https://github.com/ebrAIn-Lab-3B/weaver-policy-skeleton), then adapt its decisions and process to your organization.
 
 Weaver does not know any guideline by name. You point it at yours, and it does two things with it: it shows which guideline applies to each repository, and it offers a starting process file to a repository that has none.
+
+## Templates and organization policies
+
+[weaver-policy-skeleton](https://github.com/ebrAIn-Lab-3B/weaver-policy-skeleton) is a GitHub template for creating an organization-owned policy repository. The resulting policy repository is independent and does not itself need to be a GitHub template; its projects can reference its starting process as a guideline.
+
+An organization can make its own policy a template when it wants others to adopt that policy as their starting point. Review organization-specific details before sharing; a separate reusable template may be clearer. Changes to a template do not automatically update repositories already created from it. Policy owners decide which changes to incorporate. See [GitHub's template documentation](https://docs.github.com/en/repositories/creating-and-managing-repositories/creating-a-repository-from-a-template).
 
 ## What a guideline is, and what it is not
 
 - A guideline is **a repository (or a folder in one) that your organization owns**. Weaver reads it and never writes to it. A change to a guideline is a pull request in the repository that owns it.
 - What Weaver takes from it is **one file**: a process file in the format of [Configure how your repository tracks its work](configure-your-process.md). It is where a new repository's columns, evidence rules, and idle limit start from.
 - A guideline **never overrides a repository.** A repository that has its own `.weaver/process.yaml` is read from that file alone ([DEC-015](../decisions/DEC-015-process-configuration.md)). The guideline is used only to start a file for a repository that has none, and the file belongs to the repository from then on.
-- The levels a guideline defines (for example Experience, Moment, Promise) **stay in the guideline's own tools.** Weaver does not read them. A requirement links them in its body; see [What your guideline decides](#what-your-guideline-decides).
+- The levels a guideline defines **stay in the guideline's own tools.** Weaver does not read them. A requirement links them in its body; see [What your guideline decides](#what-your-guideline-decides).
 
 ## What your guideline decides
 
 Weaver keeps a minimal model of a development policy ([DEC-025](../decisions/DEC-025-minimal-model-of-a-development-policy.md)). It owns requirements (`REQ-###`), tasks (`TASK-###`) under them, and the evidence of a task. Everything else is yours to decide and to write down in your guideline's own repository.
 
-**Fit your requirements and tasks to Weaver's contract.** Weaver does not learn your IDs. If your intents and acceptance criteria live outside the requirement (for example in Promises):
+**Fit your requirements and tasks to Weaver's contract.** Weaver does not learn your IDs. If your intents and acceptance criteria live outside the requirement:
 
 - Leave `story_ids` empty and link your intents in the requirement's body. Weaver only displays `story_ids`, so nothing is lost.
 - Under `## Acceptance criteria`, list your criteria as links, in a fixed order. Weaver numbers them `AC-001`, `AC-002`, and a task's `criteria` names those numbers, so the coverage view works.
@@ -31,16 +37,13 @@ If the contract cannot express something your guideline needs at all, record it 
 
 **The questions Weaver leaves to you.** Answer each in your guideline so that people and agents in every project read the same answer.
 
-| Question | Guideline A (`agentic-base`) | Guideline B (`palab-platform`) |
-| --- | --- | --- |
-| What is the unit of intent, and where does it live? | A Promise in the Story Chain | A User Story on the story map |
-| Does a requirement sit above or below its intents? | Below: one requirement per release slice of Promises | Above: the requirement is the source and stories hang under it |
-| Where do acceptance criteria live, and may a requirement restate them? | In the Promise; the requirement links to them | Under each story |
-| What makes a requirement verified, and which record and tool say so? | Every Acceptance Check covered in its Evidence Ledger, reported by the Story Chain validator | Every AC covered in the Evidence Ledger table, reported by `verify-ac` |
-| Which work is tracked before a requirement exists, and where? | Exploration, contract, and bootstrap work in `fix_plan.md` | Little: the requirement is written first |
-| What happens when an intent changes after work has started? | Its own rule (to be written in `agentic-base`) | Drift and exception in the Evidence Ledger |
+- What is the unit of intent, and where does it live?
+- How do requirements relate to intent, and where do acceptance criteria live?
+- What makes a requirement verified, and where is the evidence recorded?
+- What work is tracked before a requirement exists, and where?
+- What happens when an intent changes after work starts?
 
-The answers above are examples of two guidelines, not defaults. Weaver checks none of them.
+Weaver does not decide or check these organization-specific answers. The skeleton provides prompts and templates for recording them.
 
 **Work before a requirement.** Weaver shows it as ordinary cards: an Issue whose title names no task gets its column, evidence rules, and idle days like any card, and the pull requests that refer to it appear on it ([DEC-026](../decisions/DEC-026-work-before-a-requirement-is-an-ordinary-card.md)). Your guideline decides:
 
@@ -122,8 +125,6 @@ This is what makes a guideline useful, and it is done by a pull request in the g
 1. Add `.weaver/process.yaml` there. Start from [the labels file](../../examples/process-start/labels.yaml) and change only what your organization means to differ.
 2. **Write the file for the copies.** Its comments travel with it into every repository that starts from it. Keep them short and about the repository that will own the file; leave out review notes meant for your own team and anything that describes the guideline instead of the repository. If a question is still open, settle it before merging, because the copies will carry it.
 3. Check it before you merge it. List the guideline's repository in `repositories` of your root file for a moment and run `weaver process --repository your-org/your-guideline`: a mistake is reported, and Weaver ignores a section that has an error. (A mistake that slips through shows up later as *the guideline is not a valid process file* for whoever starts from it, and they are offered the defaults instead.)
-
-A worked example: the maintainers of this repository keep the Story Chain guideline `agentic-base`, which projects copy when they start. Its starting file spells out Weaver's defaults, says in a comment that the Story Chain links and their checks stay in that repository's own tools, and leaves out `task` and `roster` because those are the organization's decisions. Weaver never learns the name `agentic-base`; it only reads the reference you wrote.
 
 ## When something is wrong
 

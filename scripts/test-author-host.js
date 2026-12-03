@@ -11,6 +11,11 @@ const multiRepository = ['multi-repository', 'multi-repository-root', 'repositor
 const repository = path.join(temp, 'repository');
 const workspace = nestedRepository ? path.join(repository, 'nested') : path.join(temp, 'workspace');
 fs.mkdirSync(workspace, { recursive: true });
+const cloneRoot = process.argv[2] === 'clone-root';
+if (cloneRoot) {
+  fs.mkdirSync(path.join(temp, '.weaver'));
+  fs.writeFileSync(path.join(temp, '.weaver', 'config.yaml'), 'project:\n  owner: example\n  number: 1\nrepositories:\n  - example/project\n');
+}
 if (nestedRepository) {
   fs.mkdirSync(path.join(repository, '.git'));
   fs.writeFileSync(path.join(repository, 'parent.md'), '---\nid: REQ-001\ntype: requirement\ntitle: Parent\nstatus: draft\n---\n');
@@ -48,7 +53,7 @@ if (multiRepository) {
 const result = path.join(temp, 'result.json');
 const liveOverview = process.argv[2] === 'packaged-live-overview';
 const packagedOverview = process.argv[2] === 'packaged-overview' || liveOverview;
-const testFile = liveOverview ? 'packagedLiveOverviewHost.cjs' : process.argv[2] === 'packaged-overview' ? 'packagedOverviewHost.cjs' : process.argv[2] === 'live-review-evidence' ? 'liveReviewEvidenceHost.cjs' : process.argv[2] === 'evidence-menu' ? 'evidenceMenuHost.cjs' : process.argv[2] === 'reconciliation' ? 'reconciliationHost.cjs' : process.argv[2] === 'assignment-proposal' ? 'assignmentProposalHost.cjs' : process.argv[2] === 'status-read' ? 'statusReadHost.cjs' : process.argv[2] === 'save-conflict' ? 'saveConflictHost.cjs' : process.argv[2] === 'repository-identity' ? 'repositoryIdentityHost.cjs' : nestedRepository ? 'nestedRepositoryHost.cjs' : multiRepository ? 'multiRepositoryHost.cjs' : 'authorDocumentHost.cjs';
+const testFile = cloneRoot ? 'cloneRootHost.cjs' : liveOverview ? 'packagedLiveOverviewHost.cjs' : process.argv[2] === 'packaged-overview' ? 'packagedOverviewHost.cjs' : process.argv[2] === 'live-review-evidence' ? 'liveReviewEvidenceHost.cjs' : process.argv[2] === 'evidence-menu' ? 'evidenceMenuHost.cjs' : process.argv[2] === 'reconciliation' ? 'reconciliationHost.cjs' : process.argv[2] === 'assignment-proposal' ? 'assignmentProposalHost.cjs' : process.argv[2] === 'status-read' ? 'statusReadHost.cjs' : process.argv[2] === 'save-conflict' ? 'saveConflictHost.cjs' : process.argv[2] === 'repository-identity' ? 'repositoryIdentityHost.cjs' : nestedRepository ? 'nestedRepositoryHost.cjs' : multiRepository ? 'multiRepositoryHost.cjs' : 'authorDocumentHost.cjs';
 if (packagedOverview && !process.env.WEAVER_PACKAGED_EXTENSION_PATH) throw new Error('Set WEAVER_PACKAGED_EXTENSION_PATH to the installed VSIX extension directory.');
 if (liveOverview) {
   if (process.env.WEAVER_LIVE_CONFIRM_READ !== '1' || !process.env.WEAVER_LIVE_WORKSPACE || !process.env.WEAVER_LIVE_PROJECT_TITLE || !process.env.WEAVER_LIVE_STATUS_OPTIONS) throw new Error('Live test requires explicit read consent, a workspace, Project title, and expected Status options.');
@@ -60,6 +65,7 @@ const output = fs.openSync(path.join(temp, 'stdout.log'), 'w');
 const errors = fs.openSync(path.join(temp, 'stderr.log'), 'w');
 const executable = process.env.WEAVER_VSCODE_EXECUTABLE || path.join(process.env.LOCALAPPDATA, 'Programs', 'Microsoft VS Code', 'Code.exe');
 const env = { ...process.env, WEAVER_AUTHOR_RESULT: result, TMP: temp, TEMP: temp };
+if (cloneRoot) env.WEAVER_HOME = path.join(temp, 'personal');
 delete env.ELECTRON_RUN_AS_NODE;
 for (const name of Object.keys(env)) if (name.startsWith('VSCODE_')) delete env[name];
 const child = spawn(executable, [workspaceArg, ...(liveOverview ? ['--locale', 'en', '--disable-workspace-trust'] : []), '--user-data-dir', path.join(temp, 'profile'), '--extensions-dir', path.join(temp, 'extensions'),

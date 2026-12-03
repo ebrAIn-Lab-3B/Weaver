@@ -21,3 +21,7 @@ Let each user set a local fabric root that is not shared, clone every registered
 - Existing clones are skipped and never overwritten.
 - The root path is stored locally and never in the repository.
 - A clone failure for one repository does not stop the others and is reported.
+
+## Follow-up on 2026-12-03
+
+The clone command's root selection follows the revised DEC-018. `test:clone-root` checks existing folders, failure continuation, confirmation, and the temporary destination with simulated dialogs; it also runs Git against a disposable local remote and checks that an existing folder stays intact. It does not perform a live network clone.

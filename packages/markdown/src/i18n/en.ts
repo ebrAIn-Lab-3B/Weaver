@@ -617,7 +617,7 @@ export const en = {
   // Fabric root and cloning the registered repositories
   'ui.fabric.root-prompt': 'Choose the folder that holds your clones',
   'ui.fabric.root-button': 'Use this folder',
-  'ui.fabric.root-set': 'Weaver: clones go under {root}.',
+  'ui.fabric.root-set': 'Weaver: the fallback clone folder is {root}. A deciding root configuration uses its own folder.',
   'ui.fabric.root-missing': 'Weaver: choose the fabric root folder first.',
   'ui.fabric.no-registry': 'Weaver: there is no valid fabric.yaml to clone from.',
   'ui.fabric.nothing-to-clone': 'Weaver: every registered repository is already under {root}.',

@@ -616,7 +616,7 @@ export const ko: Record<MessageKey, Message> = {
   // 작업 폴더와 등록된 저장소 클론
   'ui.fabric.root-prompt': '클론을 모아 둘 폴더를 고르세요',
   'ui.fabric.root-button': '이 폴더 사용',
-  'ui.fabric.root-set': 'Weaver: 클론은 {root} 아래에 받습니다.',
+  'ui.fabric.root-set': 'Weaver: 기본 클론 폴더는 {root}입니다. 루트 설정이 적용되면 그 루트 폴더를 사용합니다.',
   'ui.fabric.root-missing': 'Weaver: 먼저 작업 폴더를 정해 주세요.',
   'ui.fabric.no-registry': 'Weaver: 클론할 목록이 있는 올바른 fabric.yaml이 없습니다.',
   'ui.fabric.nothing-to-clone': 'Weaver: 등록된 저장소가 모두 이미 {root} 아래에 있습니다.',

@@ -13,15 +13,14 @@ import { detectedRootFolder } from './rootConfig';
 const SETTING = 'fabricRoot';
 
 /**
- * The local folder that holds the clones. The `weaver.fabricRoot` setting wins; without it, the folder of
- * the root file that decided (DEC-018 item 8). It is a machine setting, never written to the repository.
+ * The deciding root file's folder wins over the machine-wide fallback (DEC-018 item 8).
  */
 export function fabricRoot(): string | undefined {
   const value = vscode.workspace.getConfiguration('weaver').get<string>('fabricRoot')?.trim();
-  return value ? value : detectedRootFolder();
+  return detectedRootFolder() ?? (value || undefined);
 }
 
-export async function setFabricRoot(): Promise<string | undefined> {
+async function chooseFabricRoot(current?: string): Promise<string | undefined> {
   const picked = await vscode.window.showOpenDialog({
     canSelectFolders: true,
     canSelectFiles: false,
@@ -29,9 +28,13 @@ export async function setFabricRoot(): Promise<string | undefined> {
     openLabel: message('ui.fabric.root-button'),
     title: message('ui.fabric.root-prompt'),
     // Without a choice yet, start from the folder above the open one: the base folder of your projects.
-    defaultUri: fabricRoot() ? vscode.Uri.file(fabricRoot() as string) : parentOfWorkspace(),
+    defaultUri: current ? vscode.Uri.file(current) : parentOfWorkspace(),
   });
-  const folder = picked?.[0]?.fsPath;
+  return picked?.[0]?.fsPath;
+}
+
+export async function setFabricRoot(): Promise<string | undefined> {
+  const folder = await chooseFabricRoot(fabricRoot());
   if (!folder) return undefined;
   await vscode.workspace.getConfiguration('weaver').update(SETTING, folder, vscode.ConfigurationTarget.Global);
   void vscode.window.showInformationMessage(message('ui.fabric.root-set', { root: folder }));
@@ -74,13 +77,13 @@ function gitClone(url: string, directory: string): Promise<{ ok: true } | { ok: 
  * Clones every registered repository that is missing under the fabric root. The user picks
  * what to clone first; an existing folder is never touched, and one failure does not stop the rest.
  */
-export async function cloneRegistered(): Promise<void> {
+export async function cloneRegistered(chosenRoot?: string): Promise<void> {
   const registry = await readRegistry();
   if (registry.kind !== 'ok') {
     void vscode.window.showWarningMessage(message('ui.fabric.no-registry'));
     return;
   }
-  let root = fabricRoot();
+  let root = chosenRoot ?? fabricRoot();
   if (!root) {
     void vscode.window.showInformationMessage(message('ui.fabric.root-missing'));
     root = await setFabricRoot();
@@ -108,7 +111,12 @@ export async function cloneRegistered(): Promise<void> {
   const already = items.filter((item) => item.state === 'present').length;
 
   if (missing.length === 0) {
-    void vscode.window.showInformationMessage(message('ui.fabric.nothing-to-clone', { root }));
+    const change = message('ui.fabric.confirm-change');
+    const answer = await vscode.window.showInformationMessage(message('ui.fabric.nothing-to-clone', { root }), change);
+    if (answer === change) {
+      const nextRoot = await chooseFabricRoot(root);
+      if (nextRoot) await cloneRegistered(nextRoot);
+    }
     return;
   }
 
@@ -148,7 +156,8 @@ export async function cloneRegistered(): Promise<void> {
     change,
   );
   if (answer === change) {
-    if (await setFabricRoot()) await cloneRegistered();
+    const nextRoot = await chooseFabricRoot(root);
+    if (nextRoot) await cloneRegistered(nextRoot);
     return;
   }
   if (answer !== go) return;
@@ -176,7 +185,7 @@ export async function cloneRegistered(): Promise<void> {
     return;
   }
   const choice = await vscode.window.showInformationMessage(`${summary} ${message('ui.fabric.open-offer', { root })}`, open);
-  if (choice === open) await openFabricRoot();
+  if (choice === open) await vscode.commands.executeCommand('vscode.openFolder', vscode.Uri.file(root), { forceNewWindow: true });
 }
 
 export async function openFabricRoot(): Promise<void> {

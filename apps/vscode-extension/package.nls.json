@@ -17,7 +17,7 @@
   "weaver.command.setFabricRoot.title": "Weaver: Set Fabric Root Folder",
   "weaver.command.cloneRegistered.title": "Weaver: Clone Registered Repositories",
   "weaver.command.openFabricRoot.title": "Weaver: Open Fabric Root Folder",
-  "weaver.config.fabricRoot.description": "Local folder that holds the clones of the repositories shown on the Overview. It stays on this computer and is never written to the repository.",
+  "weaver.config.fabricRoot.description": "Fallback folder for clones when no root configuration decides the Project. It stays on this computer and is never written to the repository.",
   "weaver.config.staleDays.description": "Days without a change after which a card in Ready, In progress, Blocked, or Review is marked idle on the Overview.",
   "weaver.command.showOnOverview.title": "Weaver: Show on the Overview",
   "weaver.command.configure.title": "Weaver: Configuration",

@@ -17,7 +17,7 @@
   "weaver.command.setFabricRoot.title": "Weaver: 작업 폴더 정하기",
   "weaver.command.cloneRegistered.title": "Weaver: 등록된 저장소 클론",
   "weaver.command.openFabricRoot.title": "Weaver: 작업 폴더 열기",
-  "weaver.config.fabricRoot.description": "전체 보기에 나오는 저장소의 클론을 모아 두는 로컬 폴더입니다. 이 컴퓨터에만 저장되고 저장소에는 쓰지 않습니다.",
+  "weaver.config.fabricRoot.description": "루트 설정이 프로젝트를 결정하지 않을 때 클론을 모아 둘 기본 폴더입니다. 이 컴퓨터에만 저장되고 저장소에는 쓰지 않습니다.",
   "weaver.config.staleDays.description": "준비됨, 진행 중, 막힘, 검토 열의 카드가 며칠 동안 변동이 없으면 전체 보기에서 정체로 표시할지 정하는 기준 일수입니다.",
   "weaver.command.showOnOverview.title": "Weaver: 전체 보기에서 보기",
   "weaver.command.configure.title": "Weaver: 설정 관리",
